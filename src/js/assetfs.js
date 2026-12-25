@@ -118,7 +118,7 @@
       showStatus('Starting engine...');
       setTimeout(function() {
         showStatus('');
-      }), 10);
+      }, 10);
     });
   }
 

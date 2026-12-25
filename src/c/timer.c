@@ -137,24 +137,12 @@ long long Timer_GetFrameTimeLeft(void)
  */
 int Timer_WaitFrame(void)
 {
-    long long behind;
-    int ms;
-
-#ifdef __EMSCRIPTEN__
-    ms = (int)(Timer_GetFrameTimeLeft() * 1000 / g_timerFrequency);
-    if (ms > 0) {
-        emscripten_sleep(ms);
-    }
-#else
-    ms = (int)(Timer_GetFrameTimeLeft() * 1000 / g_timerFrequency);
-    if (ms > 2) {
-        Sleep(ms - 1);
-    }
-#endif
-
-    behind = Timer_GetFrame() - g_timerFrame;
-    if (behind < 0) {
-        behind = 0;
+    long long behind = Timer_GetFrame() - g_timerFrame;
+    if (behind < 0) behind = 0;
+    {
+        int ms = (int)(Timer_GetFrameTimeLeft() * 1000 / g_timerFrequency);
+        if (ms > 2) Sleep(ms - 1);
+        while (Timer_GetFrameTimeLeft() > 0) Sleep(0);
     }
     return (int)behind;
 }

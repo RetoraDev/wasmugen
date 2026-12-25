@@ -150,7 +150,7 @@ static inline DWORD GetTickCount(void) {
     return (DWORD)((unsigned long long)ts.tv_sec * 1000ull + ts.tv_nsec / 1000000ull);
 }
 #ifdef __EMSCRIPTEN__
-/* Sleep on wasm: use emscripten_sleep so the browser can run other work.
+/* Sleep on wasm: use emscripten_sleep(ms) so the browser can run other work.
  * A bare nanosleep/busy-wait freezes the tab. */
 #include <emscripten.h>
 static inline void Sleep(DWORD ms) { emscripten_sleep(ms); }

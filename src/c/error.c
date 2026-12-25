@@ -11,6 +11,10 @@
 #include <SDL.h>
 #include <SDL_syswm.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 #include "mugen.h"
 
 #define ERROR_TEXT_SIZE      0x4000
@@ -132,9 +136,16 @@ void Error_Exit(void)
         Log_Close();
         g_log = NULL;
     }
+#ifdef __EMSCRIPTEN__
+    emscripten_cancel_main_loop();
+#endif
     GameVars_Free();
     SDL_Quit();
+#ifdef __EMSCRIPTEN__
+    emscripten_force_exit(1);
+#else
     exit(1);
+#endif
 }
 
 /* 0x0040C4C0: read-only rich edit with the text, sized to the dialog, above the OK button. */

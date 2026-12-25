@@ -55,7 +55,7 @@ emcc $SOURCES \
   -DPNG_NO_MMX_CODE \
   -Wno-incompatible-function-pointer-types \
   -Wl,--allow-multiple-definition \
-  -O0 \
+  -O1 \
   -sASYNCIFY \
   -sASYNCIFY_IMPORTS='["emscripten_sleep"]' \
   -sUSE_SDL=2 \
