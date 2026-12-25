@@ -1,0 +1,13 @@
+{
+  "name": "jsmugen",
+  "version": "0.0.0",
+  "private": true,
+  "description": "M.U.G.E.N 1.1b1 (mugen-unleashed) web port via Emscripten + SDL2",
+  "scripts": {
+    "build": "sh build.sh",
+    "serve": "node serve.js"
+  },
+  "devDependencies": {
+    "eruda": "3.4.3"
+  }
+}

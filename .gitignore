@@ -1,0 +1,4 @@
+.build/*
+Backup.zip
+dist/*
+dist/mugen.wasm

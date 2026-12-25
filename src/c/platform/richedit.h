@@ -1,0 +1,16 @@
+#ifndef MUGEN_RICHEDIT_H
+#define MUGEN_RICHEDIT_H
+
+#include <windows.h>
+
+#define EM_SETTEXTMODE 0x0400
+#define EM_SETCHARFORMAT 0x0400 + 68
+#define EM_SETMARGINS 0x0400 + 211
+#define EM_SETTEXTEX 0x0400 + 97
+#define TM_PLAINTEXT 1
+#define SCF_DEFAULT 0
+#define ST_DEFAULT 0
+#define EC_LEFTMARGIN 0x0001
+#define EC_RIGHTMARGIN 0x0002
+
+#endif
