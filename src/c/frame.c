@@ -9,6 +9,42 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+
+EM_JS(void, Screen_JsScreenshot, (), {
+  try {
+    var canvas = document.getElementById('canvas');
+    if (!canvas && typeof Module !== 'undefined' && Module.canvas) {
+      canvas = Module.canvas;
+    }
+    if (!canvas) return;
+    function pad(n) { return n < 10 ? "0" + n : String(n); }
+    function download(blob) {
+      if (!blob) return;
+      var now = new Date();
+      var name = 'mugen-' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) +
+        '-' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + '.png';
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+    if (canvas.toBlob) {
+      canvas.toBlob(download, 'image/png');
+    } else {
+      var data = canvas.toDataURL('image/png');
+      var binary = atob(data.split(',')[1]);
+      var bytes = new Uint8Array(binary.length);
+      for (var i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      download(new Blob([bytes], { type: 'image/png' }));
+    }
+  } catch (e) {}
+});
 #endif
 
 /* ------------------------------------------------------------------ coordinates */
@@ -155,13 +191,22 @@ void Screen_Present(void)
 {
     GameVars *g = g_game;
     int x, y, w, h;
+#ifdef __EMSCRIPTEN__
+    int screenshot = g->screenshot_requested;
+#endif
 
     if (g->screenshot_requested != 0) {
+#ifndef __EMSCRIPTEN__
         Screen_SaveShot();
         g = g_game;
+#endif
         g->screenshot_requested = 0;
     }
-    if (g->skip_draw != 0) {
+    if (g->skip_draw != 0
+#ifdef __EMSCRIPTEN__
+        && !screenshot
+#endif
+        ) {
         return;
     }
     x = 0;
@@ -192,6 +237,11 @@ void Screen_Present(void)
         g = g_game;
     }
     g_gfxPresent(g->render_target, 0, (float)x, (float)y, (float)w, (float)h);
+#ifdef __EMSCRIPTEN__
+    if (screenshot) {
+        Screen_JsScreenshot();
+    }
+#endif
 }
 
 /*
