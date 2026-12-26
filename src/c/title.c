@@ -14,7 +14,114 @@
  */
 #include <SDL.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 #include "mugen.h"
+
+#ifdef __EMSCRIPTEN__
+EM_JS(int, Title_JsExitAvailable, (), {
+  function findExit() {
+    if (typeof navigator !== 'undefined' && navigator.app &&
+        typeof navigator.app.exitApp === 'function') {
+      return function () { navigator.app.exitApp(); };
+    }
+    if (typeof nw !== 'undefined' && nw.App &&
+        typeof nw.App.quit === 'function') {
+      return function () { nw.App.quit(); };
+    }
+    if (typeof window !== 'undefined') {
+      var cap = window.Capacitor;
+      if (cap) {
+        if (cap.Plugins && cap.Plugins.App &&
+            typeof cap.Plugins.App.exitApp === 'function') {
+          return function () { cap.Plugins.App.exitApp(); };
+        }
+        if (cap.App && typeof cap.App.exitApp === 'function') {
+          return function () { cap.App.exitApp(); };
+        }
+      }
+      var tauri = window.__TAURI__;
+      if (tauri) {
+        if (tauri.window) {
+          if (tauri.window.appWindow &&
+              typeof tauri.window.appWindow.close === 'function') {
+            return function () { tauri.window.appWindow.close(); };
+          }
+          if (typeof tauri.window.getCurrentWindow === 'function') {
+            return function () { tauri.window.getCurrentWindow().close(); };
+          }
+          if (typeof tauri.window.getCurrent === 'function') {
+            return function () { tauri.window.getCurrent().close(); };
+          }
+        }
+        if (tauri.process && typeof tauri.process.exit === 'function') {
+          return function () { tauri.process.exit(0); };
+        }
+        if (tauri.app && typeof tauri.app.exit === 'function') {
+          return function () { tauri.app.exit(0); };
+        }
+      }
+      if (window.__TAURI_INTERNALS__ &&
+          typeof window.__TAURI_INTERNALS__.invoke === 'function' &&
+          window.__TAURI_INTERNALS__.metadata &&
+          window.__TAURI_INTERNALS__.metadata.currentWindow &&
+          window.__TAURI_INTERNALS__.metadata.currentWindow.label) {
+        var label = window.__TAURI_INTERNALS__.metadata.currentWindow.label;
+        return function () {
+          window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: label });
+        };
+      }
+      var targets = window.JSMugenExitTargets;
+      if (targets) {
+        var entries = [];
+        if (typeof targets.forEach === 'function') {
+          targets.forEach(function (value, key) { entries.push([key, value]); });
+        } else {
+          var keys = Object.keys(targets);
+          for (var i = 0; i < keys.length; i++) {
+            entries.push([keys[i], targets[keys[i]]]);
+          }
+        }
+        for (var j = 0; j < entries.length; j++) {
+          var target = entries[j][1];
+          if (!target) continue;
+          var available = typeof target.detect === 'function' ?
+            target.detect() : target.detect;
+          if (!available) continue;
+          var close = typeof target.close === 'function' ? target.close :
+            (typeof target.quit === 'function' ? target.quit : null);
+          if (close) {
+            return function (fn, self) {
+              return function () { fn.call(self); };
+            }(close, target);
+          }
+        }
+      }
+    }
+    return null;
+  }
+  try {
+    var action = findExit();
+    if (!action) return 0;
+    window.__jsMugenExit = action;
+    return 1;
+  } catch (e) {
+    return 0;
+  }
+});
+
+EM_JS(void, Title_JsExitNow, (), {
+  try {
+    if (typeof window !== 'undefined' && typeof window.__jsMugenExit === 'function') {
+      window.__jsMugenExit();
+    }
+  } catch (e) {}
+});
+#endif
+
+static int g_titleCanExit = 1;
 
 /* Gameflow states returned by Title_Run / Options_Run (see Gameflow_Run). */
 #define GAMEFLOW_TITLE      4
@@ -47,6 +154,15 @@ static const int keyconfig_default_joy[2][KEYCONFIG_ENTRIES] = {
     { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B },
     { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B },
 };
+
+static int Title_ExitSupported(void)
+{
+#ifdef __EMSCRIPTEN__
+    return Title_JsExitAvailable();
+#else
+    return 1;
+#endif
+}
 
 /* Sound of the motif ({group, number}), at full volume on any channel. */
 static void Title_PlaySnd(const int *snd)
@@ -118,6 +234,13 @@ int Title_Init(ScreenLoop *screen, TitleState *st)
             st->items[i] = NULL;
         }
     }
+    g_titleCanExit = Title_ExitSupported();
+    if (!g_titleCanExit) {
+        if (st->items[TITLE_ITEM_EXIT] != NULL) {
+            count--;
+        }
+        st->items[TITLE_ITEM_EXIT] = NULL;
+    }
     if (count == 0) {
         /* no menu: run the demo, or quit */
         g = g_game;
@@ -132,8 +255,7 @@ int Title_Init(ScreenLoop *screen, TitleState *st)
         screen->fade_out = 1;
         screen->fade_ticks = 0;
     }
-    /* Quirk: with every item hidden this never ends. */
-    while (st->items[st->item] == NULL) {
+    while (count > 0 && st->items[st->item] == NULL) {
         st->item++;
         if (st->item >= TITLE_ITEM_COUNT) {
             st->item = 0;
@@ -250,6 +372,9 @@ int Title_Update(ScreenLoop *screen, TitleState *st)
             st->box_y_target = st->box_y_hidden;
         }
         st->show_info = 0;
+    }
+    if (key == SDLK_ESCAPE && !g_quitRequested && !g_titleCanExit) {
+        return 1;
     }
     if (key == SDLK_ESCAPE || g_quitRequested) {
         st->item = TITLE_ITEM_EXIT;
@@ -523,6 +648,9 @@ int Title_Run(void)
     memset(screen, 0, sizeof(*screen));
     mode = g_game->game_mode;
     if (mode == TITLE_ITEM_EXIT) {
+#ifdef __EMSCRIPTEN__
+        Title_JsExitNow();
+#endif
         return GAMEFLOW_EXIT;
     }
     return mode != TITLE_ITEM_OPTIONS ? GAMEFLOW_SELECT : GAMEFLOW_OPTIONS;
