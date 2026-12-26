@@ -127,6 +127,7 @@ int Game_LoopInit(ScreenLoop *screen)
         g = g_game;
         g->match_loaded = 0;
     }
+    EscapePause_Reset();
     g->training_value = 0;
     g->training_cursor = 0;
     g->training_menu = g->team_variant == 3 && g->screen_kind == 4;
@@ -165,6 +166,30 @@ int Game_ReadInput(ScreenLoop *screen)
     int key = screen->key;
 
     if (g->console_open != 0) {
+        return 1;
+    }
+    if (g_escapeBehavior == 2 && EscapePause_IsOpen()) {
+        if (EscapePause_HandleInput(key, screen->input)) {
+            EscapePause_Close();
+            g->defocus_paused = 0;
+            if (EscapePause_GetResult() != ESCAPE_PAUSE_RESULT_NONE) {
+                screen->done = 1;
+            }
+        }
+        screen->key = 0;
+        screen->key_code = 0;
+        screen->input = 0;
+        screen->input2 = 0;
+        return 1;
+    }
+    if (g_escapeBehavior == 2 && screen->kind == 4 && key == SDLK_ESCAPE &&
+        screen->done == 0 && screen->fade_out == 0) {
+        EscapePause_Open();
+        g->defocus_paused = 1;
+        screen->key = 0;
+        screen->key_code = 0;
+        screen->input = 0;
+        screen->input2 = 0;
         return 1;
     }
     if (screen->kind != 8 && screen->kind != 7 && g->defocus_paused == 0 && key == SDLK_PAUSE &&
@@ -841,10 +866,27 @@ int Screen_ReadInput(ScreenLoop *screen)
         screen->input_side = (int)(r >> 32);
     }
     key = screen->key;
+    if (key == SDLK_ESCAPE && g_escapeBehavior != 1) {
+        if (screen->kind == 1 || screen->kind == 10) {
+            screen->key = key = 0;
+            if (screen->key_code == SDLK_ESCAPE) {
+                screen->key_code = 0;
+                screen->input = 0;
+                screen->input_side = 0;
+            }
+        } else if (screen->kind == 4 && g_escapeBehavior == 3) {
+            screen->key = key = SDLK_PAUSE;
+            if (screen->key_code == SDLK_ESCAPE) {
+                screen->key_code = SDLK_PAUSE;
+                screen->input = 0;
+                screen->input_side = 0;
+            }
+        }
+    }
     if (key != 0 || screen->key_code != 0) {
         screen->idle_ticks = 0;
     }
-    if (key == 27) {
+    if (key == 27 && !(g_escapeBehavior == 2 && screen->kind == 4)) {
         screen->done = 1;
     }
     if (key == SDLK_F12) {
@@ -1134,7 +1176,9 @@ void Game_PrePresent(SpriteSet *set, int sprite)
     Gl_ResetPalFx();
     g = g_game;
     if (g->defocus_paused != 0 && g->screenshot_requested == 0) {
-        if (g->training_menu == 0) {
+        if (g_escapeBehavior == 2 && EscapePause_IsOpen()) {
+            EscapePause_Draw();
+        } else if (g->training_menu == 0) {
             int cx = g_targetWidth / 2;
             ((GfxRectFn)g_gfxDrawRect)(cx - 27, 8, cx + 27, 27, Video_MapRGB(0x50, 0x50, 0x80));
             ((GfxRectFn)g_gfxDrawRect)(cx - 26, 9, cx + 26, 26, Video_MapRGB(0xC0, 0xC0, 0xF0));

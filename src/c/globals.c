@@ -294,6 +294,7 @@ int g_timerTicksPerSecond; /* 0x00504b34 */
 unsigned char g_padButtonState[INPUT_PAD_COUNT+1]; /* 0x00504b40 */
 Pad g_pads[PAD_MAX]; /* 0x00504be0 */
 char g_pauseToggled; /* 0x00504c30 */
+int g_escapeBehavior = 1; /* [Misc] EscapeBehavior */
 unsigned char g_keyState[0x201]; /* 0x00504c40 */
 unsigned char g_inputState[INPUT_CODE_COUNT]; /* 0x00504e60 */
 SDL_Surface * g_videoSurface; /* 0x005050e4 */

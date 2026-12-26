@@ -169,6 +169,22 @@ enum {
     TRAINING_MANUAL = 2
 };
 
+/* ---- Escape pause menu (EscapeBehavior = 2) ---- */
+
+enum {
+    ESCAPE_PAUSE_RESULT_NONE = 0,
+    ESCAPE_PAUSE_RESULT_TITLE = 1,
+    ESCAPE_PAUSE_RESULT_SELECT = 2
+};
+
+void EscapePause_Reset(void);
+int EscapePause_IsOpen(void);
+void EscapePause_Open(void);
+void EscapePause_Close(void);
+int EscapePause_HandleInput(int key, unsigned int input);
+void EscapePause_Draw(void);
+int EscapePause_GetResult(void);
+
 /* ---- renderer entry points with known parameters ---- */
 
 /* g_gfxDrawLine: a line between two points. */

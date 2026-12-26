@@ -650,6 +650,7 @@ int Match_Run(void)
     char path[0x200];
     GameVars *g;
     int done, next;
+    int escape_result;
 
     done = screen->done;
     screen->result = done;
@@ -701,6 +702,14 @@ int Match_Run(void)
     }
     if (g->quick_vs != 0) {
         next = 20;
+    }
+    if (g_escapeBehavior == 2) {
+        escape_result = EscapePause_GetResult();
+        if (escape_result == ESCAPE_PAUSE_RESULT_SELECT) {
+            next = 6;
+        } else if (escape_result == ESCAPE_PAUSE_RESULT_TITLE) {
+            next = 4;
+        }
     }
     return next;
 }

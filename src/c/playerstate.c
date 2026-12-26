@@ -348,7 +348,7 @@ again:
                              2500, p->state_no, p->data->name);
                 Error_Exit();
             }
-            if (g_keyState[SDLK_ESCAPE] != 0 || g_quitRequested != 0) {
+            if ((g_escapeBehavior == 1 && g_keyState[SDLK_ESCAPE] != 0) || g_quitRequested != 0) {
                 break;
             }
         } while (Player_RunState(p));

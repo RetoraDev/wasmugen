@@ -379,6 +379,10 @@ int Config_Load(void)
     }
     Ini_GetInt(ini, "unloadsystem", &g_game->unload_system);
     Ini_GetInt(ini, "pauseondefocus", &g_game->pause_on_defocus);
+    g_escapeBehavior = 1;
+    if (Ini_GetInt(ini, "escapebehavior", &flag) && flag >= 1 && flag <= 3) {
+        g_escapeBehavior = flag;
+    }
     g_game->sfx_background_mode = 1;
     value = Ini_GetValue(ini, "sfxbackgroundmode");
     if (value != NULL) {

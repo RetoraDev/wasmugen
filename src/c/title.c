@@ -244,7 +244,7 @@ int Title_Init(ScreenLoop *screen, TitleState *st)
     if (count == 0) {
         /* no menu: run the demo, or quit */
         g = g_game;
-        if (g->char_count > 0 && g_keyState[SDLK_ESCAPE] == 0 && !g_quitRequested) {
+        if (g->char_count > 0 && !(g_escapeBehavior == 1 && g_keyState[SDLK_ESCAPE] != 0) && !g_quitRequested) {
             g->demo_mode = 1;
             g->demo_ticks = 0;
             st->item = TITLE_ITEM_VERSUS;
@@ -2148,6 +2148,15 @@ int Training_HandleKey(int code)
     return result;
 }
 
+static void Title_DrawPanel(int left, int top, int right, int bottom)
+{
+    GfxRectFn frame = (GfxRectFn)g_gfxDrawRect;
+
+    g_gfxBlendRect(left, top, right, bottom, Video_MapRGB(0, 0, 0x18), 0x100, 0x80);
+    frame(left - 1, top - 1, right + 1, bottom + 1, Video_MapRGB(0x50, 0x50, 0x80));
+    frame(left, top, right, bottom, Video_MapRGB(0xC0, 0xC0, 0xF0));
+}
+
 /* 0x0042DB50: the training menu over the paused game. */
 void Training_Draw(void)
 {
@@ -2169,14 +2178,11 @@ void Training_Draw(void)
     int lx = cx - 70;
     int right = g_targetWidth - lx + 20;
     int left = lx - 20;
-    GfxRectFn frame = (GfxRectFn)g_gfxDrawRect;
     int page = g_game->training_page;
     int *values = Training_Values(g_game, page);
     int n, i, y;
 
-    g_gfxBlendRect(left, 30, right, 150, Video_MapRGB(0, 0, 0x18), 0x100, 0x80);
-    frame(left - 1, 29, right + 1, 151, Video_MapRGB(0x50, 0x50, 0x80));
-    frame(left, 30, right, 150, Video_MapRGB(0xC0, 0xC0, 0xF0));
+    Title_DrawPanel(left, 30, right, 150);
     Font_DrawText("Training Menu", g_game->font_medium, cx, 41, FONT_ALIGN_CENTER, 0, 0, 0, 0);
     Font_DrawText("Training Menu", g_game->font_medium, cx - 1, 40, FONT_ALIGN_CENTER, 0, 0x100, 0x100, 0x100);
     n = training_item_count[page];
@@ -2200,5 +2206,190 @@ void Training_Draw(void)
             Font_DrawText(page_values[page][i][v], g_game->font_medium, cx + 20, y, FONT_ALIGN_LEFT, 0, 0x100, 0x100,
                           0);
         }
+    }
+}
+
+/* ---- Escape pause menu (EscapeBehavior = 2) ---- */
+
+enum {
+    ESCAPE_PAUSE_ITEM_RESUME = 0,
+    ESCAPE_PAUSE_ITEM_SELECT = 1,
+    ESCAPE_PAUSE_ITEM_QUIT = 2
+};
+
+static int g_escapePauseOpen;
+static int g_escapePauseCursor;
+static int g_escapePauseConfirm;
+static int g_escapePauseConfirmYes;
+static int g_escapePauseResult;
+
+void EscapePause_Reset(void)
+{
+    g_escapePauseOpen = 0;
+    g_escapePauseCursor = 0;
+    g_escapePauseConfirm = 0;
+    g_escapePauseConfirmYes = 0;
+    g_escapePauseResult = ESCAPE_PAUSE_RESULT_NONE;
+}
+
+int EscapePause_IsOpen(void)
+{
+    return g_escapePauseOpen;
+}
+
+void EscapePause_Open(void)
+{
+    g_escapePauseOpen = 1;
+    g_escapePauseCursor = 0;
+    g_escapePauseConfirm = 0;
+    g_escapePauseConfirmYes = 0;
+    g_escapePauseResult = ESCAPE_PAUSE_RESULT_NONE;
+}
+
+void EscapePause_Close(void)
+{
+    g_escapePauseOpen = 0;
+    g_escapePauseConfirm = 0;
+    g_escapePauseConfirmYes = 0;
+}
+
+int EscapePause_GetResult(void)
+{
+    return g_escapePauseResult;
+}
+
+static int EscapePause_HasCharacterSelect(void)
+{
+    GameVars *g = g_game;
+
+    return g->quick_vs == 0 && g->demo_mode == 0 &&
+           (g->game_mode == GAME_MODE_VERSUS || g->game_mode == GAME_MODE_TEAM_VERSUS);
+}
+
+static int EscapePause_ItemCount(void)
+{
+    return EscapePause_HasCharacterSelect() ? 3 : 2;
+}
+
+static int EscapePause_Item(int index)
+{
+    if (!EscapePause_HasCharacterSelect()) {
+        return index == 0 ? ESCAPE_PAUSE_ITEM_RESUME : ESCAPE_PAUSE_ITEM_QUIT;
+    }
+    return index;
+}
+
+int EscapePause_HandleInput(int key, unsigned int input)
+{
+    int count;
+    int action;
+
+    if (!g_escapePauseOpen) {
+        return 0;
+    }
+    if (key == SDLK_PAUSE) {
+        return 1;
+    }
+    if (key == SDLK_ESCAPE) {
+        if (g_escapePauseConfirm) {
+            g_escapePauseConfirm = 0;
+            g_escapePauseConfirmYes = 0;
+            return 0;
+        }
+        return 1;
+    }
+    if (g_escapePauseConfirm) {
+        if (input & (SCREEN_IN_LEFT | SCREEN_IN_UP)) {
+            g_escapePauseConfirmYes = 1;
+        }
+        if (input & (SCREEN_IN_RIGHT | SCREEN_IN_DOWN)) {
+            g_escapePauseConfirmYes = 0;
+        }
+        if (input & SCREEN_IN_BUTTONS) {
+            if (g_escapePauseConfirmYes) {
+                g_escapePauseResult = ESCAPE_PAUSE_RESULT_TITLE;
+                return 1;
+            }
+            g_escapePauseConfirm = 0;
+            g_escapePauseConfirmYes = 0;
+        }
+        return 0;
+    }
+    count = EscapePause_ItemCount();
+    if (input & SCREEN_IN_UP) {
+        if (--g_escapePauseCursor < 0) {
+            g_escapePauseCursor = count - 1;
+        }
+        return 0;
+    }
+    if (input & SCREEN_IN_DOWN) {
+        if (++g_escapePauseCursor >= count) {
+            g_escapePauseCursor = 0;
+        }
+        return 0;
+    }
+    if (input & SCREEN_IN_BUTTONS) {
+        action = EscapePause_Item(g_escapePauseCursor);
+        if (action == ESCAPE_PAUSE_ITEM_RESUME) {
+            return 1;
+        }
+        if (action == ESCAPE_PAUSE_ITEM_SELECT) {
+            g_escapePauseResult = ESCAPE_PAUSE_RESULT_SELECT;
+            return 1;
+        }
+        g_escapePauseConfirm = 1;
+        g_escapePauseConfirmYes = 0;
+    }
+    return 0;
+}
+
+void EscapePause_Draw(void)
+{
+    static const char *const item_names[] = { "Resume", "Character Select", "Quit" };
+    GameVars *g = g_game;
+    Font *font = g->font_medium;
+    int cx = g_targetWidth / 2;
+    int box_w = 140;
+    int box_h = 72;
+    int left, right, top, bottom, count, i, y;
+
+    if (box_w > g_targetWidth - 8) {
+        box_w = g_targetWidth - 8;
+    }
+    left = cx - box_w / 2;
+    right = cx + box_w / 2;
+    top = (g_targetHeight - box_h) / 2;
+    if (top < 8) {
+        top = 8;
+    }
+    bottom = top + box_h;
+    Title_DrawPanel(left, top, right, bottom);
+    if (g_escapePauseConfirm) {
+        const char *question = "Quit to main menu?";
+        const char *yes = "Yes";
+        const char *no = "No";
+        int yes_x = cx - 26;
+        int no_x = cx + 26;
+        int row_y = top + 38;
+        int yr = g_escapePauseConfirmYes ? 0x100 : 0x80;
+        int nr = g_escapePauseConfirmYes ? 0x80 : 0x100;
+
+        Font_DrawText(question, font, cx, top + 13, FONT_ALIGN_CENTER, 0, 0, 0, 0);
+        Font_DrawText(question, font, cx - 1, top + 12, FONT_ALIGN_CENTER, 0, 0x100, 0x100, 0x100);
+        KeyConfig_Text(yes, font, (float)(yes_x + 1), (float)(row_y + 1), FONT_ALIGN_CENTER, 0, 0, 0);
+        Font_DrawText(yes, font, yes_x, row_y, FONT_ALIGN_CENTER, 0, yr, yr, yr);
+        KeyConfig_Text(no, font, (float)(no_x + 1), (float)(row_y + 1), FONT_ALIGN_CENTER, 0, 0, 0);
+        Font_DrawText(no, font, no_x, row_y, FONT_ALIGN_CENTER, 0, nr, nr, nr);
+        return;
+    }
+    Font_DrawText("Pause Menu", font, cx, top + 9, FONT_ALIGN_CENTER, 0, 0, 0, 0);
+    Font_DrawText("Pause Menu", font, cx - 1, top + 8, FONT_ALIGN_CENTER, 0, 0x100, 0x100, 0x100);
+    count = EscapePause_ItemCount();
+    for (i = 0, y = top + 24; i < count; i++, y += 14) {
+        const char *name = item_names[EscapePause_Item(i)];
+        int c = i == g_escapePauseCursor ? 0x100 : 0x80;
+
+        KeyConfig_Text(name, font, (float)(left + 13), (float)(y + 1), FONT_ALIGN_LEFT, 0, 0, 0);
+        Font_DrawText(name, font, left + 12, y, FONT_ALIGN_LEFT, 0, c, c, c);
     }
 }
