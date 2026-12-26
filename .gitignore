@@ -1,4 +1,9 @@
-.build/*
+.build/
 Backup.zip
-dist/*
-dist/mugen.wasm
+*.zip
+*.tmp
+*.log
+dist/
+emscripten_working_experiment/
+.DS_Store
+Thumbs.db

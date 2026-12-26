@@ -73,19 +73,10 @@ rm -rf dist/css
 cp -a src/css dist/css
 rm -rf dist/assets
 cp -a src/assets dist/assets
-
-(
-  cd src/assets
-  find . -type f | sed 's|^\./||' | LC_ALL=C sort
-) | awk '
-  BEGIN { print "[" }
-  NR > 1 { printf ",\n" }
-  { printf "  \"%s\"", $0 }
-  END {
-    if (NR > 0) printf "\n"
-    print "]"
-  }
-' > dist/assets-manifest.json
+cp tools/manifest.sh dist/manifest.sh
+cp tools/serve.sh dist/serve.sh
+chmod +x dist/manifest.sh dist/serve.sh
+sh dist/manifest.sh dist
 
 if [ "$ERUDA" -eq 1 ]; then
   cp src/vendor/eruda.js dist/js/eruda.js
