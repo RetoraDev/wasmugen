@@ -99,7 +99,29 @@ void Storyboard_SetupScreen(ScreenLoop *screen, Cutscene *cs)
  * Quirks kept: "Storyboard file not found" has no newline; the clip
  * rectangle is not restored afterwards.
  */
-void Storyboard_PlayFile(const char *path)
+static Cutscene *g_storyboardManagedCs = NULL;
+static char g_storyboardManagedPath[0x200];
+static void (*g_sbUserFinish)(ScreenLoop *) = NULL;
+
+static void Storyboard_ManagedFinish(ScreenLoop *screen)
+{
+    (void)screen;
+    if (g_storyboardManagedCs != NULL) {
+        Storyboard_Close(g_storyboardManagedCs);
+        g_storyboardManagedCs = NULL;
+    }
+    Log_Printf("Finished playing storyboard %s: %s\n", g_storyboardManagedPath, STORYBOARD_KIND);
+}
+
+static void Storyboard_ManagedFinishTrampoline(ScreenLoop *screen)
+{
+    void (*cb)(ScreenLoop *) = g_sbUserFinish;
+    g_sbUserFinish = NULL;
+    Storyboard_ManagedFinish(screen);
+    if (cb) cb(screen);
+}
+
+int Storyboard_StartManaged(const char *path, void (*onFinish)(ScreenLoop *))
 {
     char found[0x200];
     char dir[0x200];
@@ -114,17 +136,19 @@ void Storyboard_PlayFile(const char *path)
     Cutscene *cs;
 
     if (path == NULL || path[0] == '\0') {
-        return;
+        return 0;
     }
     Log_Printf("Playing storyboard %s: %s\n", path, STORYBOARD_KIND);
+    strncpy(g_storyboardManagedPath, path, sizeof(g_storyboardManagedPath) - 1);
+    g_storyboardManagedPath[sizeof(g_storyboardManagedPath) - 1] = '\0';
     if (!File_Find(path, found, dir, NULL)) {
         Log_Printf("Storyboard file not found: %s", path);
-        return;
+        return 0;
     }
     ini = Ini_Open(found);
     if (ini == NULL) {
         Error_Printf("Error loading storyboard: %s\n", path);
-        return;
+        return 0;
     }
     if (Ini_SelectGroup(ini, "Info") != -1) {
         Ini_Scanf(ini, "localcoord", "%i,%i", &local_w, &local_h);
@@ -148,7 +172,7 @@ void Storyboard_PlayFile(const char *path)
     cs = Storyboard_Load(found);
     if (cs == NULL) {
         Error_Printf("Error loading storyboard: %s\n", path);
-        return;
+        return 0;
     }
     if (cs->type == CUTSCENE_STORYBOARD) {
         float s = (float)(scale * g_game->motif_scale);
@@ -161,9 +185,21 @@ void Storyboard_PlayFile(const char *path)
     }
     Gfx_SetClipRect(x, y, (int)((double)local_w * scale + x), (int)((double)local_h * scale + y));
     Storyboard_SetupScreen(&screen, cs);
-    Screen_Run(&screen);
-    Storyboard_Close(cs);
-    Log_Printf("Finished playing storyboard %s: %s\n", path, STORYBOARD_KIND);
+    g_storyboardManagedCs = cs;
+    g_sbUserFinish = onFinish;
+    if (!Screen_StartManaged(&screen, Storyboard_ManagedFinishTrampoline)) {
+        /* the finish trampoline already closed the cutscene */
+        g_storyboardManagedCs = NULL;
+        g_sbUserFinish = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+void Storyboard_PlayFile(const char *path)
+{
+    /* Non-blocking start; the main loop ticks the storyboard screen. */
+    (void)Storyboard_StartManaged(path, NULL);
 }
 
 /* ------------------------------------------------------------------ loading */

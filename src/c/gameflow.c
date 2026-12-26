@@ -27,162 +27,299 @@
  *   13 continue screen, 14 game over, 15 survival results, 16 win screen,
  *   17 default ending, 18 character ending, 19 end credits.
  */
-void Gameflow_Run(void)
+static int g_gfWaiting = 0;
+static int g_gfNextState = 0;
+
+static void Gameflow_SetState(int st)
+{
+    if (g_gameflowState) *g_gameflowState = st;
+    g_gfWaiting = 0;
+}
+
+static void GF_Finish_Title(ScreenLoop *screen)
+{
+    (void)screen;
+    Gameflow_SetState(Title_Run());
+}
+
+static void GF_Finish_Options(ScreenLoop *screen)
+{
+    (void)screen;
+    Gameflow_SetState(Options_Run());
+}
+
+static void GF_Finish_Charsel(ScreenLoop *screen)
+{
+    (void)screen;
+    Gameflow_SetState(Charsel_Run());
+}
+
+static void GF_Finish_Versus(ScreenLoop *screen)
+{
+    (void)screen;
+    Gameflow_SetState(Versus_Run());
+}
+
+static void GF_Finish_Continue(ScreenLoop *screen)
+{
+    (void)screen;
+    Gameflow_SetState(Continue_Run());
+}
+
+static void GF_Finish_Result(ScreenLoop *screen)
+{
+    (void)screen;
+    Gameflow_SetState(Result_Run());
+}
+
+static void GF_Finish_WinScreen(ScreenLoop *screen)
+{
+    (void)screen;
+    Gameflow_SetState(WinScreen_Run());
+}
+
+static void GF_Finish_Victory(ScreenLoop *screen)
+{
+    (void)screen;
+    Gameflow_SetState(Victory_Run());
+}
+
+static void GF_Finish_Match(ScreenLoop *screen)
+{
+    (void)screen;
+    Gameflow_SetState(Match_Run());
+}
+
+static void GF_Finish_Storyboard(ScreenLoop *screen)
+{
+    (void)screen;
+    Gameflow_SetState(g_gfNextState);
+}
+
+static int GF_StartStoryboard(const char *path, int nextState)
+{
+    g_gfNextState = nextState;
+    if (!Storyboard_StartManaged(path, GF_Finish_Storyboard)) {
+        Gameflow_SetState(nextState);
+        return 0;
+    }
+    g_gfWaiting = 1;
+    return 1;
+}
+
+static void GF_StartScreen(ScreenLoop *screen, void (*onFinish)(ScreenLoop *))
+{
+    if (!Screen_StartManaged(screen, onFinish)) {
+        /* onFinish already called by Screen_StartManaged */
+        return;
+    }
+    g_gfWaiting = 1;
+}
+
+/* 0 = keep running, 1 = exited */
+int Gameflow_Step(void)
 {
     int *state = g_gameflowState;
     char path[0x200];
+    GameVars *g;
 
     if (state == NULL) {
         state = calloc(1, sizeof(int));
-        if (state == NULL) {
-            g_outOfMemory = 1;
-        }
+        if (state == NULL) { g_outOfMemory = 1; return 1; }
         g_gameflowState = state;
-        if (state != NULL) {
-            *state = 0;
-        }
+        *state = 0;
     }
-    while (*state != 20) {
-        GameVars *g;
+    if (g_gfWaiting) return 0;
+    if (*state == 20) {
+        if (g_bgmActive) {
+            pthread_mutex_lock((pthread_mutex_t *)&g_bgmMutex);
+            BgmQueue_Unload(g_bgmGetHandle());
+            pthread_mutex_unlock((pthread_mutex_t *)&g_bgmMutex);
+            g_bgmBackgroundChanged = 1;
+        }
+        return 1;
+    }
 
-        Log_Printf("Gameflow %i\n", *state);
-        switch (*state) {
-        case 0:
-            *state = 1;
+    Log_Printf("Gameflow %i\n", *state);
+    switch (*state) {
+    case 0:
+        *state = 1;
+        break;
+    case 1:
+        if (g_game->quick_vs == 0) { GF_StartStoryboard(g_game->logo_storyboard, 2); break; }
+        *state = 2;
+        break;
+    case 2:
+        Select_Init();
+        *state = 3;
+        break;
+    case 3:
+        g = g_game;
+        if (g->quick_vs != 0) { *state = 6; break; }
+        if (g->intro_storyboard[0] != '\0' && g->intro_played == 0) {
+            g_game->intro_played = 1;
+            GF_StartStoryboard(g->intro_storyboard, 4);
             break;
-        case 1:
-            if (g_game->quick_vs == 0) {
-                Storyboard_PlayFile(g_game->logo_storyboard);
-            }
-            *state = 2;
-            break;
-        case 2:
-            Select_Init();
-            *state = 3;
-            break;
-        case 3:
-            g = g_game;
-            if (g->quick_vs != 0) {
-                *state = 6;
+        }
+        *state = 4;
+        break;
+    case 4: {
+        ScreenLoop screen;
+        Log_Printf("Entering mode select.\n");
+        Title_Setup(&screen);
+        GF_StartScreen(&screen, GF_Finish_Title);
+        break; }
+    case 5: {
+        ScreenLoop screen;
+        Log_Printf("Entering options screen.\n");
+        Options_Setup(&screen);
+        GF_StartScreen(&screen, GF_Finish_Options);
+        break; }
+    case 6:
+        *state = Gameflow_SetupMatch();
+        break;
+    case 7: {
+        ScreenLoop screen;
+        Log_Printf("Entering character select.\n");
+        Charsel_Setup(&screen);
+        GF_StartScreen(&screen, GF_Finish_Charsel);
+        break; }
+    case 8:
+        Gameflow_PickStage();
+        *state = 9;
+        break;
+    case 9:
+        g = g_game;
+        if (g->quick_vs == 0 && (g->demo_mode == 0 || g->demo_vsscreen_enabled != 0) && g->arcade_side != 0 &&
+            g->arcade_match == 1) {
+            int ci = g->teams[g->arcade_side - 1].members[0].slots[0].char_index;
+            if (ci != -1) {
+                CharInfo *info = &g->char_info[ci];
+                Path_Join(info->intro_storyboard, info->dir, path);
+                if (!File_Exists(path)) {
+                    path[0] = '\0';
+                    strncat(path, info->intro_storyboard, sizeof(path) - 1);
+                }
+                GF_StartStoryboard(path, 10);
                 break;
             }
-            if (g->intro_storyboard[0] != '\0' && g->intro_played == 0) {
-                Storyboard_PlayFile(g->intro_storyboard);
-                g_game->intro_played = 1;
-            }
-            *state = 4;
-            break;
-        case 4:
-            *state = Title_Run();
-            break;
-        case 5:
-            *state = Options_Run();
-            break;
-        case 6:
-            *state = Gameflow_SetupMatch();
-            break;
-        case 7:
-            *state = Charsel_Run();
-            break;
-        case 8:
-            Gameflow_PickStage();
-            *state = 9;
-            break;
-        case 9:
-            g = g_game;
-            if (g->quick_vs == 0 && (g->demo_mode == 0 || g->demo_vsscreen_enabled != 0) && g->arcade_side != 0 &&
-                g->arcade_match == 1) {
-                int ci = g->teams[g->arcade_side - 1].members[0].slots[0].char_index;
-                if (ci != -1) {
-                    CharInfo *info = &g->char_info[ci];
-                    Path_Join(info->intro_storyboard, info->dir, path);
-                    if (!File_Exists(path)) {
-                        path[0] = '\0';
-                        strncat(path, info->intro_storyboard, sizeof(path) - 1);
-                    }
-                    Storyboard_PlayFile(path);
+        }
+        *state = 10;
+        break;
+    case 10:
+        g = g_game;
+        if (g->quick_vs == 0 && (g->demo_mode == 0 || g->demo_vsscreen_enabled != 0)) {
+            ScreenLoop screen;
+            if (g_game->precache_enabled) {
+                int side;
+                for (side = 0; side < 2; side++) {
+                    Precache_QueueTeam(&g_game->teams[side].members[0]);
                 }
+                Precache_Start();
             }
-            *state = 10;
-            break;
-        case 10:
-            g = g_game;
-            *state = 11;
-            if (g->quick_vs == 0 && (g->demo_mode == 0 || g->demo_vsscreen_enabled != 0)) {
-                *state = Versus_Run();
-            }
-            break;
-        case 11:
-            *state = Match_Run();
-            break;
-        case 12:
-            g = g_game;
-            if (g->quick_vs == 0 && (g->demo_mode == 0 || g->demo_vsscreen_enabled != 0)) {
-                *state = Victory_Run();
-            } else {
-                *state = 3;
-            }
-            break;
-        case 13:
-            if (g_game->continue_screen.enabled != 0) {
-                *state = Continue_Run();
-            } else {
-                *state = 14;
-            }
-            break;
-        case 14:
-            g = g_game;
-            if (g->game_over.enabled != 0) {
-                Storyboard_PlayFile(g->game_over.storyboard);
-                g = g_game;
-            }
-            g->intro_played = 0;
-            *state = 3;
-            break;
-        case 15:
-            Bgm_Stop();
-            if (g_game->survival_results.enabled != 0) {
-                Result_Run();
-            }
-            *state = 6;
-            break;
-        case 16:
-            Bgm_Stop();
-            if (g_game->win_screen.enabled != 0) {
-                WinScreen_Run();
-            }
-            *state = 17;
-            break;
-        case 17:
-            g = g_game;
-            if (g->default_ending.enabled != 0) {
-                Storyboard_PlayFile(g->default_ending.storyboard);
-            }
-            *state = 19;
-            break;
-        case 18:
-            Storyboard_PlayFile(g_game->ending_storyboard);
-            *state = 19;
-            break;
-        case 19:
-            g = g_game;
-            if (g->end_credits.enabled != 0) {
-                Storyboard_PlayFile(g->end_credits.storyboard);
-                g = g_game;
-            }
-            g->intro_played = 0;
-            *state = 3;
-            break;
-        default:
+            Log_Printf("Entering versus screen.\n");
+            Versus_Setup(&screen);
+            GF_StartScreen(&screen, GF_Finish_Versus);
             break;
         }
+        *state = 11;
+        break;
+    case 11: {
+        ScreenLoop screen;
+        Match_Setup(&screen);
+        GF_StartScreen(&screen, GF_Finish_Match);
+        break; }
+    case 12:
+        g = g_game;
+        if (g->quick_vs == 0 && (g->demo_mode == 0 || g->demo_vsscreen_enabled != 0)) {
+            if (g->victory_screen.enabled != 0) {
+                ScreenLoop screen;
+                Log_Printf("Entering victory screen.\n");
+                Victory_Setup(&screen);
+                GF_StartScreen(&screen, GF_Finish_Victory);
+                break;
+            }
+            *state = (g->arcade_side != 0) * 2 + 6;
+            break;
+        }
+        *state = 3;
+        break;
+    case 13:
+        if (g_game->continue_screen.enabled != 0) {
+            ScreenLoop screen;
+            Log_Printf("Entering continue screen.\n");
+            Continue_Setup(&screen);
+            GF_StartScreen(&screen, GF_Finish_Continue);
+            break;
+        }
+        *state = 14;
+        break;
+    case 14:
+        g = g_game;
+        if (g->game_over.enabled != 0) {
+            g->intro_played = 0;
+            GF_StartStoryboard(g->game_over.storyboard, 3);
+            break;
+        }
+        g->intro_played = 0;
+        *state = 3;
+        break;
+    case 15:
+        Bgm_Stop();
+        if (g_game->survival_results.enabled != 0) {
+            ScreenLoop screen;
+            Log_Printf("Entering result screen.\n");
+            Result_Setup(&screen);
+            GF_StartScreen(&screen, GF_Finish_Result);
+            break;
+        }
+        *state = 6;
+        break;
+    case 16:
+        Bgm_Stop();
+        if (g_game->win_screen.enabled != 0) {
+            ScreenLoop screen;
+            Log_Printf("Entering win screen.\n");
+            WinScreen_Setup(&screen);
+            GF_StartScreen(&screen, GF_Finish_WinScreen);
+            break;
+        }
+        *state = 17;
+        break;
+    case 17:
+        g = g_game;
+        if (g->default_ending.enabled != 0) {
+            GF_StartStoryboard(g->default_ending.storyboard, 19);
+            break;
+        }
+        *state = 19;
+        break;
+    case 18:
+        GF_StartStoryboard(g_game->ending_storyboard, 19);
+        break;
+    case 19:
+        g = g_game;
+        if (g->end_credits.enabled != 0) {
+            g->intro_played = 0;
+            GF_StartStoryboard(g->end_credits.storyboard, 3);
+            break;
+        }
+        g->intro_played = 0;
+        *state = 3;
+        break;
+    default:
+        *state = 20;
+        break;
     }
-    if (g_bgmActive) {
-        pthread_mutex_lock((pthread_mutex_t *)&g_bgmMutex);
-        BgmQueue_Unload(g_bgmGetHandle());
-        pthread_mutex_unlock((pthread_mutex_t *)&g_bgmMutex);
-        g_bgmBackgroundChanged = 1;
-    }
+    return 0;
+}
+
+void Gameflow_Run(void)
+{
+    /*
+     * Legacy blocking runner; the browser build drives Gameflow_Step through
+     * emscripten_set_main_loop (main.c). Kept as a symbol only.
+     */
 }
 
 /* ------------------------------------------------------------------ player references and coordinates */
@@ -509,21 +646,17 @@ int Match_Setup(ScreenLoop *screen)
  */
 int Match_Run(void)
 {
-    ScreenLoop screen;
+    ScreenLoop *screen = Screen_GetActive();
     char path[0x200];
     GameVars *g;
     int done, next;
 
-    Match_Setup(&screen);
-    if (!Screen_Run(&screen)) {
-        Error_Exit();
+    done = screen->done;
+    screen->result = done;
+    if (screen->state != NULL) {
+        free(screen->state);
     }
-    done = screen.done;
-    screen.result = done;
-    if (screen.state != NULL) {
-        free(screen.state);
-    }
-    memset(&screen, 0, sizeof(screen));
+    memset(screen, 0, sizeof(*screen));
     g = g_game;
     next = 12;
     if (g->match_reload != 0) {

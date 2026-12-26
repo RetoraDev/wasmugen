@@ -1574,28 +1574,21 @@ int Charsel_Setup(ScreenLoop *screen)
     return 1;
 }
 
-/* 0x00408A80: returns the next gameflow state: 8 to go on, 4 when cancelled or failed. */
+/* 0x00408A80: finishes character select; returns the next gameflow state: 8 to go on, 4 when cancelled. */
 int Charsel_Run(void)
 {
-    ScreenLoop screen;
-    int result = 8;
-    int cancelled;
+    ScreenLoop *screen = Screen_GetActive();
+    int cancelled = screen->done;
 
-    Log_Printf("Entering character select.\n");
-    Charsel_Setup(&screen);     /* the result is not checked */
-    if (!Screen_Run(&screen)) {
-        result = 4;
+    if (screen->state != NULL) {
+        free(screen->state);
     }
-    cancelled = screen.done;
-    if (screen.state != NULL) {
-        free(screen.state);
-    }
-    memset(&screen, 0, sizeof(screen));
+    memset(screen, 0, sizeof(*screen));
     if (cancelled) {
         Log_Printf("Canceled character select.\n");
         return 4;
     }
-    return result;
+    return 8;
 }
 
 /* Fills step k of a script. */

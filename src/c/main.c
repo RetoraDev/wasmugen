@@ -6,17 +6,38 @@
  */
 #include "mugen.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 /* 0x00421500 (SDL.h renames main to SDL_main) */
-int main(int argc, char *argv[])
+static void Main_Shutdown(void)
 {
-    g_cmdline = malloc(sizeof(CmdLineArgs));
-    if (g_cmdline == NULL) {
-        return 0;
+    Log_Printf("Deinitializing...\n");
+    if (g_game != NULL && g_game->game_dir[0] != '\0') {
+        _chdir(g_game->game_dir);
     }
-    Log_Init();
-    Log_Printf("Parsing command line...\n");
-    CmdLine_Parse(argc, argv);
-    Log_Printf("Parse command line OK\n");
+    System_Deinit();
+    free(g_cmdline);
+    Log_Printf("Successful program termination.\n");
+    if (g_log != NULL) {
+        Log_Printf("\nLog file successfully closed.\n");
+        Log_Close();
+        g_log = NULL;
+    }
+}
+
+static int g_mainStoryboardOnly = 0;
+static int g_mainDone = 0;
+static int g_mainInitialized = 0;
+
+/*
+ * System initialization opens the SDL window and renderer. Emscripten's SDL
+ * calls emscripten_set_main_loop_timing during renderer setup, so on the web
+ * this must run after emscripten_set_main_loop has registered Main_Frame.
+ */
+static int Main_Init(void)
+{
     Log_Printf("Initializing...\n");
     System_Init();
     Log_Printf("Initialize OK\n");
@@ -30,36 +51,98 @@ int main(int argc, char *argv[])
     Timer_SetFps(60);
     g_game->start_ticks = (int)Timer_GetTicks();
     Log_Printf("OK\n");
-
+    
     if (g_cmdline->storyboard[0] != '\0') {
-        Storyboard_PlayFile(g_cmdline->storyboard);
+        g_mainStoryboardOnly = 1;
+        if (!Storyboard_StartManaged(g_cmdline->storyboard, NULL)) {
+            return 0;
+        }
     } else {
         if (g_game->quick_vs) {
             Log_Printf("Playing quick VS.\n");
         }
         Log_Printf("\nEntering gameflow loop");
         Log_Printf("\n");
-        Gameflow_Run();
-        if (g_gameflowState != NULL) {
-            free(g_gameflowState);
-            g_gameflowState = NULL;
-        }
-        Log_Printf("Returned from gameflow loop");
-        Log_Printf("\n");
+        /* first step will start a screen or advance */
     }
+    return 1;
+}
 
-    Log_Printf("Deinitializing...\n");
-    if (g_game != NULL && g_game->game_dir[0] != '\0') {
-        _chdir(g_game->game_dir);
+static void Main_Frame(void)
+{
+    if (g_mainDone) return;
+    if (!g_mainInitialized) {
+        if (!Main_Init()) {
+            g_mainDone = 1;
+#ifdef __EMSCRIPTEN__
+            emscripten_cancel_main_loop();
+#endif
+            Main_Shutdown();
+            return;
+        }
+        g_mainInitialized = 1;
     }
-    System_Deinit();
-    free(g_cmdline);
-    Log_Printf("Successful program termination.\n");
-    if (g_log != NULL) {
-        Log_Printf("\nLog file successfully closed.\n");
-        Log_Close();
-        g_log = NULL;
+    if (Screen_IsActive()) {
+#ifdef __EMSCRIPTEN__
+        /* Keep the screen loop at its own frame rate on high-refresh displays.
+         * Allow 1 ms of timer jitter so a 60 Hz display does not miss frames. */
+        if (Timer_GetFrame() < g_timerFrame &&
+            Timer_GetFrameTimeLeft() > g_timerFrequency / 1000) {
+            return;
+        }
+#endif
+        Screen_TickManaged();
+        return;
     }
+    if (g_mainStoryboardOnly) {
+        g_mainDone = 1;
+#ifdef __EMSCRIPTEN__
+        emscripten_cancel_main_loop();
+#endif
+        Main_Shutdown();
+        return;
+    }
+    for (;;) {
+        if (Gameflow_Step()) {
+            g_mainDone = 1;
+#ifdef __EMSCRIPTEN__
+            emscripten_cancel_main_loop();
+#endif
+            Log_Printf("Returned from gameflow loop\n");
+            if (g_gameflowState != NULL) {
+                free(g_gameflowState);
+                g_gameflowState = NULL;
+            }
+            Main_Shutdown();
+            return;
+        }
+        if (Screen_IsActive()) return;
+    }
+}
+
+int main(int argc, char *argv[])
+{
+    g_cmdline = malloc(sizeof(CmdLineArgs));
+    if (g_cmdline == NULL) {
+        return 0;
+    }
+    Log_Init();
+    Log_Printf("Parsing command line...\n");
+    CmdLine_Parse(argc, argv);
+    Log_Printf("Parse command line OK\n");
+
+#ifdef __EMSCRIPTEN__
+    emscripten_set_main_loop(Main_Frame, 0, 1);
+#else
+    if (!Main_Init()) {
+        Main_Shutdown();
+        return 0;
+    }
+    g_mainInitialized = 1;
+    while (!g_mainDone) {
+        Main_Frame();
+    }
+#endif
     return 0;
 }
 

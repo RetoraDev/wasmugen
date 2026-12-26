@@ -554,6 +554,18 @@ MUGEN_ASSERT_OFFSET(ScreenLoop, start_frame, 0x7C);
 MUGEN_ASSERT_OFFSET(ScreenLoop, init, 0x90);
 MUGEN_ASSERT_SIZE(ScreenLoop, 0xA8);
 
+int Screen_Begin(ScreenLoop *screen);
+int Screen_Step(ScreenLoop *screen);
+void Screen_End(ScreenLoop *screen);
+int Screen_Run(ScreenLoop *screen);
+int Screen_StartManaged(ScreenLoop *screen, void (*onFinish)(ScreenLoop *));
+int Screen_TickManaged(void);
+int Screen_IsActive(void);
+ScreenLoop *Screen_GetActive(void);
+void Screen_SetModalFrame(int (*fn)(void));
+int Screen_HasModal(void);
+
+
 /* Value of g_gfxFillRectColor (renderer dependent). */
 typedef void (__cdecl *GfxFillRectFn)(int x1, int y1, int x2, int y2, unsigned int color);
 

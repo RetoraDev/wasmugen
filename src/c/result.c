@@ -192,20 +192,14 @@ int Result_Setup(ScreenLoop *screen)
     return 1;
 }
 
-/* 0x00444A40: runs the result screen; the next gameflow state (6, or 4 when the loop fails). */
+/* 0x00444A40: finishes the result screen; the next gameflow state is 6. */
 int Result_Run(void)
 {
-    ScreenLoop screen;
-    int next = 6;
+    ScreenLoop *screen = Screen_GetActive();
 
-    Log_Printf("Entering result screen.\n");
-    Result_Setup(&screen);      /* the result is not checked */
-    if (!Screen_Run(&screen)) {
-        next = 4;
+    screen->result = screen->done;
+    if (screen->state != NULL) {
+        free(screen->state);
     }
-    screen.result = screen.done;
-    if (screen.state != NULL) {
-        free(screen.state);
-    }
-    return next;
+    return 6;
 }

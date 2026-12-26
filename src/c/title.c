@@ -507,22 +507,20 @@ int Title_Setup(ScreenLoop *screen)
     return 1;
 }
 
-/* 0x00429C20: returns the next gameflow state: options, select screen or exit. */
+/*
+ * 0x00429C20: finishes the title screen and returns the next gameflow state:
+ * options, select screen or exit.
+ */
 int Title_Run(void)
 {
-    ScreenLoop screen;
+    ScreenLoop *screen = Screen_GetActive();
     int mode;
 
-    Log_Printf("Entering mode select.\n");
-    Title_Setup(&screen);       /* the result is not checked */
-    if (!Screen_Run(&screen)) {
-        return GAMEFLOW_EXIT;   /* the state is not freed */
+    screen->result = screen->done;
+    if (screen->state != NULL) {
+        free(screen->state);
     }
-    screen.result = screen.done;
-    if (screen.state != NULL) {
-        free(screen.state);
-    }
-    memset(&screen, 0, sizeof(screen));
+    memset(screen, 0, sizeof(*screen));
     mode = g_game->game_mode;
     if (mode == TITLE_ITEM_EXIT) {
         return GAMEFLOW_EXIT;
@@ -783,14 +781,29 @@ static void Options_SetJoystick(int v)
     }
 }
 
+static void KeyConfig_Begin(int joystick, int ticks, ScreenLoop *screen, void (*onFinish)(ScreenLoop *screen, int ticks));
+static const OptionInfo *g_keyconfig_oi = NULL;
+static int g_keyconfig_joystick = 0;
+
+static void Options_KeyConfigFinish(ScreenLoop *screen, int ticks)
+{
+    screen->ticks = ticks;
+    Log_Printf(g_keyconfig_joystick ? "Return from config pads menu\n" : "Return from config keys menu\n");
+    if (g_keyconfig_oi != NULL) {
+        Title_PlaySnd(g_keyconfig_oi->cancel_snd);
+    }
+    g_keyconfig_oi = NULL;
+}
+
 /* Runs the key or joystick configuration from the input menu. */
 static void Options_RunKeyConfig(ScreenLoop *screen, const OptionInfo *oi, int joystick)
 {
     Title_PlaySnd(oi->done_snd);
     Log_Printf(joystick ? "Config pads menu\n" : "Config keys menu\n");
-    screen->ticks = KeyConfig_Run(joystick, screen->ticks);
-    Log_Printf(joystick ? "Return from config pads menu\n" : "Return from config keys menu\n");
-    Title_PlaySnd(oi->cancel_snd);
+    g_keyconfig_oi = oi;
+    g_keyconfig_joystick = joystick;
+    KeyConfig_Begin(joystick, screen->ticks, screen, Options_KeyConfigFinish);
+    /* modal frame will run via mainloop; tick update returns early when modal active */
 }
 
 /*
@@ -1365,19 +1378,14 @@ int Options_Setup(ScreenLoop *screen)
     return 1;
 }
 
-/* 0x0042BA00: returns to the title screen, or exits when the loop fails. */
+/* 0x0042BA00: finishes the options screen and returns to the title screen. */
 int Options_Run(void)
 {
-    ScreenLoop screen;
+    ScreenLoop *screen = Screen_GetActive();
 
-    Log_Printf("Entering options screen.\n");
-    Options_Setup(&screen);     /* the result is not checked */
-    if (!Screen_Run(&screen)) {
-        return GAMEFLOW_EXIT;
-    }
-    screen.result = screen.done;
-    if (screen.state != NULL) {
-        free(screen.state);
+    screen->result = screen->done;
+    if (screen->state != NULL) {
+        free(screen->state);
     }
     return GAMEFLOW_TITLE;
 }
@@ -1407,73 +1415,420 @@ static void KeyConfig_KeyName(int joystick, int v, int none, char *text)
     }
 }
 
-/*
- * 0x0042BA60: the key (joystick = 0) or joystick button (1) configuration of
- * both players, with its own frame loop at 60 fps over the options screen's
- * background. ticks counts the frames (blinking); the new count is returned.
- * Quirk: the original waits forever when a pad or key queue says a code is
- * pending but its indices are equal (cannot happen).
- */
-int KeyConfig_Run(int joystick, int ticks)
-{
-    GameVars *g = g_game;
-    int saved_key_flag = g_keyboardKeepRepeat;
-    int saved_rate = g_frameRate;
-    int none = joystick ? JOY_NONE : KEY_NONE;
-    Font *font = g->options_font;
-    int line_h = font->spacing_y + font->size_h;
-    int char_w = font->spacing_x + font->size_w;
-    int line_gap = line_h / 6;
-    int row_h = line_gap + line_h;
-    int box_h = row_h * 16 + line_h;
-    int value_x = char_w * 14;
-    int box_w = char_w * 32;
-    int box_x, half_w, box_y, col_x;
-    unsigned int bg_color, border_color;
+typedef struct KeyConfigState {
+    int active;
+    int joystick;
+    int ticks;
+    int saved_key_flag;
+    int saved_rate;
+    int none;
+    Font *font;
+    int line_h;
+    int char_w;
+    int line_gap;
+    int row_h;
+    int box_h;
+    int value_x;
+    int box_w;
+    int box_x;
+    int half_w;
+    int box_y;
+    int col_x;
+    unsigned int bg_color;
+    unsigned int border_color;
     int *keys[2];
     int cur[2][KEYCONFIG_ENTRIES];
     int backup[2][KEYCONFIG_ENTRIES];
     const char *names[KEYCONFIG_ITEMS];
-    char text[0x80];
-    int state = 0;          /* 0 browsing, 1 or 2: assigning the entries of that player */
-    int player = 0;         /* column of the cursor */
-    int item = 0;
-    int entry = 0;          /* next entry to assign */
-    int p, i;
+    int state;          /* 0 browsing, 1 or 2: assigning the entries of that player */
+    int player;         /* column of the cursor */
+    int item;
+    int entry;          /* next entry to assign */
+    ScreenLoop *screen;
+    void (*onFinish)(ScreenLoop *screen, int ticks);
+} KeyConfigState;
 
-    bg_color = Video_MapRGB(0x80, 0x60, 0x40);
-    border_color = Video_MapRGB(0x40, 0x30, 0x20);
-    box_x = (g_targetWidth - box_w) / 2;
-    half_w = box_w / 2;
-    box_y = line_h + 40;
-    col_x = half_w + 15;
+static KeyConfigState g_keycfg;
+
+static void KeyConfig_Finish(void)
+{
+    GameVars *g = g_game;
+    int p, i;
+    g->frame_skip_count = 0;
+    g->skip_draw = 0;
+    Timer_ResetFrame();
+    for (p = 0; p < 2; p++) {
+        for (i = 0; i < KEYCONFIG_ENTRIES; i++) {
+            g_keycfg.keys[p][keyconfig_slots[i]] = g_keycfg.cur[p][i];
+        }
+    }
+    if (g_keycfg.joystick == 1) {
+        g = g_game;
+        if (g->use_joystick[0]) {
+            memcpy(g->joy_keys_active[0], g->joy_keys[0], sizeof(g->joy_keys_active[0]));
+        }
+        if (g->use_joystick[1]) {
+            memcpy(g->joy_keys_active[1], g->joy_keys[1], sizeof(g->joy_keys_active[1]));
+        }
+    }
+    Log_Printf("Setting up input\n");
+    Input_Remap();
+    g_keyboardKeepRepeat = g_keycfg.saved_key_flag;
+    Timer_SetFps(g_keycfg.saved_rate);
+    g_keycfg.active = 0;
+    Screen_SetModalFrame(NULL);
+    if (g_keycfg.onFinish) {
+        g_keycfg.onFinish(g_keycfg.screen, g_keycfg.ticks);
+    }
+}
+
+/* 0 = continue, 1 = finished */
+static int KeyConfig_Frame(void)
+{
+    GameVars *g = g_game;
+    int key = 0, pad = 0, button;
+    int up = 0, down = 0, left = 0, right = 0, accept = 0;
+    void *bg;
+    char text[0x80];
+    int i;
+    Font *font = g_keycfg.font;
+    int line_h = g_keycfg.line_h;
+    int line_gap = g_keycfg.line_gap;
+    int row_h = g_keycfg.row_h;
+    int box_h = g_keycfg.box_h;
+    int value_x = g_keycfg.value_x;
+    int box_w = g_keycfg.box_w;
+    int box_x = g_keycfg.box_x;
+    int half_w = g_keycfg.half_w;
+    int box_y = g_keycfg.box_y;
+    int col_x = g_keycfg.col_x;
+    int none = g_keycfg.none;
+    int joystick = g_keycfg.joystick;
+    int ticks = g_keycfg.ticks;
+
+    /* input: a key, a joystick button */
+    Events_Poll();
+    if (g_keyboardQueueRead != g_keyboardQueueWrite) {
+        if (!g_keyboardActive) {
+            key = 0;
+        } else {
+            key = g_keyboardQueue[g_keyboardQueueRead];
+            if (++g_keyboardQueueRead >= 0x100) {
+                g_keyboardQueueRead = 0;
+            }
+        }
+    }
+    if (Pads_CodePending()) {
+        if (!g_padsActive) {
+            pad = 0;
+        } else {
+            if (g_padQueueRead == g_padQueueWrite) {
+                pad = 0;
+            } else {
+                pad = g_padQueue[g_padQueueRead];
+                if (++g_padQueueRead >= 0x100) {
+                    g_padQueueRead = 0;
+                }
+            }
+        }
+    }
+    g = g_game;
+    if (!g->safe_mode) {
+        Video_HandleFullscreenKey(&key);
+        g = g_game;
+    }
+    if (Input_CodePending() && (g_padsActive || g_keyboardActive)) {
+        /* the menu input queue is not used here: drop one code */
+        if (g_keyQueue.read != g_keyQueue.write) {
+            if (++g_keyQueue.read >= g_keyQueue.capacity) {
+                g_keyQueue.read = 0;
+            }
+        }
+    }
+    button = pad & ~0x60;
+    if (key == SDLK_RETURN || (unsigned int)(button - 5) <= 26) {
+        accept = 1;
+    }
+    if (key == SDLK_UP || button == 1) {
+        up = 1;
+    }
+    if (key == SDLK_DOWN || button == 2) {
+        down = 1;
+    }
+    if (key == SDLK_LEFT || button == 3) {
+        left = 1;
+    }
+    if (key == SDLK_RIGHT || button == 4) {
+        right = 1;
+    }
+    if (g_keycfg.state != 0) {
+        down = 0;
+        up = 0;
+        left = 0;
+        right = 0;
+        accept = 0;
+    }
+    if (key == SDLK_F1 || key == SDLK_F2) {
+        g_keycfg.player = key != SDLK_F1;
+        g_keycfg.item = 0;
+        accept = 1;
+    }
+    if (key == SDLK_F3 || key == SDLK_F4) {
+        g_keycfg.player = key != SDLK_F3;
+        g_keycfg.item = KEYCONFIG_DEFAULT;
+        accept = 1;
+    }
+    if ((key == SDLK_ESCAPE && g_keycfg.state == 0) || g_quitRequested) {
+        g_keycfg.item = KEYCONFIG_EXIT;
+        accept = 1;
+    }
+    if (key == SDLK_ESCAPE && g_keycfg.state != 0) {
+        /* cancel "Config all" */
+        g_keycfg.item = 0;
+        accept = 0;
+        g_keycfg.state = 0;
+        memcpy(g_keycfg.cur[g_keycfg.player], g_keycfg.backup[g_keycfg.player], sizeof(g_keycfg.cur[g_keycfg.player]));
+    }
+    if (up) {
+        if (g_keycfg.item <= 0) {
+            g_keycfg.item = KEYCONFIG_EXIT;
+        } else {
+            g_keycfg.item--;
+            if (g_keycfg.item >= 1 && g_keycfg.item < KEYCONFIG_DEFAULT) {
+                g_keycfg.item = 0;
+            }
+        }
+    }
+    if (down) {
+        if (g_keycfg.item >= KEYCONFIG_EXIT) {
+            g_keycfg.item = 0;
+        } else {
+            g_keycfg.item++;
+            if ((unsigned int)(g_keycfg.item - 1) <= 10) {
+                g_keycfg.item = KEYCONFIG_DEFAULT;
+            }
+        }
+    }
+    if (left) {
+        g_keycfg.player = 0;
+    }
+    if (right) {
+        g_keycfg.player = 1;
+    }
+    if (accept && g_keycfg.item == 0) {
+        /* "Config all": the following key presses fill the entries */
+        memcpy(g_keycfg.backup[g_keycfg.player], g_keycfg.cur[g_keycfg.player], sizeof(g_keycfg.backup[g_keycfg.player]));
+        g_keycfg.state = g_keycfg.player + 1;
+        g_keycfg.entry = 0;
+        g_keyboardKeepRepeat = 0;
+        key = 0;
+        pad = 0;
+    } else if (g_keycfg.item == KEYCONFIG_DEFAULT && accept) {
+        for (i = 0; i < KEYCONFIG_ENTRIES; i++) {
+            g_keycfg.cur[g_keycfg.player][i] = !joystick ? keyconfig_default_keys[g_keycfg.player][i] : keyconfig_default_joy[g_keycfg.player][i];
+        }
+    }
+    if (g_keycfg.state != 0 && key != SDLK_ESCAPE) {
+        int assigned = 0;
+        if (!joystick && key != 0 && !(key & 0x200)) {
+            g_keycfg.cur[g_keycfg.state - 1][g_keycfg.entry] = key == SDLK_SPACE ? none : key;
+            assigned = 1;
+        } else if (joystick == 1 && pad != 0 && !(pad & 0x100)) {
+            g_keycfg.cur[g_keycfg.state - 1][g_keycfg.entry] = key == SDLK_SPACE ? none : pad;
+            assigned = 1;
+        } else if (key == SDLK_SPACE) {
+            g_keycfg.cur[g_keycfg.state - 1][g_keycfg.entry] = none;
+            assigned = 1;
+        }
+        if (assigned && ++g_keycfg.entry >= KEYCONFIG_ENTRIES) {
+            g_keycfg.state = 0;
+            g_keyboardKeepRepeat = 1;
+        }
+    }
+
+    /* draw */
+    bg = g->option_bg;
+    Bg_SetCamera(bg, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+    Bg_Tick(g->option_bg);
+    if (!g->skip_draw) {
+        GfxRectFn rect = (GfxRectFn)g_gfxFillRectSub;
+        float scale = (float)g->motif_scale;
+        int gaps = 0;
+        const char *hint;
+        Bg_SetScale(g->option_bg, scale, scale);
+        Bg_Draw(g->option_bg, 0);
+        {
+            int x2 = box_x + box_w + 15;
+            int y2 = box_y + box_h;
+            rect(box_x - 15, box_y - 14, x2 - 1, y2 - 1, g_keycfg.bg_color);
+            rect(box_x - 16, box_y - 13, box_x - 16, y2 - 2, g_keycfg.border_color);
+            rect(x2, box_y - 13, x2, y2 - 2, g_keycfg.border_color);
+            rect(box_x - 14, box_y - 15, x2 - 2, box_y - 15, g_keycfg.border_color);
+            rect(box_x - 14, y2, x2 - 2, y2, g_keycfg.border_color);
+        }
+        KeyConfig_Text(joystick ? "JOYSTICK CONFIG" : "KEY CONFIG", font, (float)(g_targetWidth / 2),
+                       (float)(box_y - 30), FONT_ALIGN_CENTER, 0x100, 0x100, 0x100);
+        {
+            float y = (float)(box_y - line_gap + line_h);
+            KeyConfig_Text("PLAYER 1", font, (float)(box_w / 4 + box_x), y, FONT_ALIGN_CENTER, 0x80, 0x100,
+                           0x100);
+            KeyConfig_Text("PLAYER 2", font, (float)(box_w * 3 / 4 + box_x), y, FONT_ALIGN_CENTER, 0x100, 0x80,
+                           0x80);
+        }
+        if (ticks % 450 < 150) {
+            strcpy(text, "Press a key to assign to entry");
+        } else if (ticks % 450 < 300) {
+            strcpy(text, "Press spacebar to disable entry");
+        } else {
+            strcpy(text, "Press esc to cancel");
+        }
+        if (g_keycfg.state == 1) {
+            KeyConfig_Text(text, font, (float)box_x, (float)(row_h * 15 + box_y + line_h), FONT_ALIGN_LEFT,
+                           0xC0, 0xC0, 0xC0);
+        } else if (g_keycfg.state == 2) {
+            KeyConfig_Text(text, font, (float)(box_x + box_w), (float)(row_h * 15 + box_y + line_h),
+                           FONT_ALIGN_RIGHT, 0xC0, 0xC0, 0xC0);
+        }
+        for (i = 0; i < KEYCONFIG_ITEMS; i++) {
+            int lr = 0xC0, lg = 0xC0, lb = 0xC0;    /* label (player 1) */
+            int vr = 0xC0, vg = 0xC0, vb = 0xC0;    /* player 2 */
+            int y;
+            if (i == 14 || i == KEYCONFIG_DEFAULT || i == 0) {
+                gaps++;
+            }
+            y = (i + gaps) * row_h + box_y + line_h;
+            if (i == g_keycfg.item) {
+                unsigned int color;
+                int c = Title_Pulse(ticks * 4, 64, 32);
+                if (g_keycfg.state == 0) {
+                    color = Video_MapRGB(c, c, c);
+                } else {
+                    color = Video_MapRGB(0x60, 0x60, 0x60);
+                }
+                if (i < KEYCONFIG_EXIT) {
+                    g_gfxFillRectColor(g_keycfg.player * col_x + box_x - 5, y - line_h, g_keycfg.player * col_x + box_x + half_w - 15,
+                                       y + line_gap, color);
+                } else {
+                    g_gfxFillRectColor(box_x - 5, y - line_h, box_x + half_w - 15, y + line_gap, color);
+                }
+                if (g_keycfg.player != 0 && g_keycfg.item != KEYCONFIG_EXIT) {
+                    vr = 0xF8;
+                    vg = vb = 0x100;
+                } else {
+                    lr = 0xF8;
+                    lg = lb = 0x100;
+                }
+            }
+            if (i > 11 && g_keycfg.state != 0) {
+                break;      /* "Default" and "Exit" are hidden while assigning */
+            }
+            Font_DrawText(g_keycfg.names[i], font, box_x, y, FONT_ALIGN_LEFT, 0, lr, lg, lb);
+            if (i <= KEYCONFIG_DEFAULT) {
+                Font_DrawText(g_keycfg.names[i], font, box_x + col_x, y, FONT_ALIGN_LEFT, 0, vr, vg, vb);
+            }
+            hint = NULL;
+            if (i == 0) {
+                KeyConfig_Text("(F1)", font, (float)(box_x + value_x), (float)y, FONT_ALIGN_RIGHT, 0x100, 0x100,
+                               0x80);
+                hint = "(F2)";
+            } else if (i == KEYCONFIG_DEFAULT) {
+                KeyConfig_Text("(F3)", font, (float)(box_x + value_x), (float)y, FONT_ALIGN_RIGHT, 0x100, 0x100,
+                               0x80);
+                hint = "(F4)";
+            } else if (i == KEYCONFIG_EXIT) {
+                KeyConfig_Text("(Esc)", font, (float)(box_x + value_x), (float)y, FONT_ALIGN_RIGHT, 0x100, 0x100,
+                               0x80);
+            } else {
+                KeyConfig_KeyName(joystick, g_keycfg.cur[0][i - 1], none, text);
+                KeyConfig_Text(text, font, (float)(box_x + value_x), (float)y, FONT_ALIGN_RIGHT, lr, lg, lb);
+                KeyConfig_KeyName(joystick, g_keycfg.cur[1][i - 1], none, text);
+                KeyConfig_Text(text, font, (float)(box_x + value_x + col_x), (float)y, FONT_ALIGN_RIGHT, vr, vg,
+                               vb);
+            }
+            if (hint != NULL) {
+                KeyConfig_Text(hint, font, (float)(box_x + value_x + col_x), (float)y, FONT_ALIGN_RIGHT, 0x100,
+                               0x100, 0x80);
+            }
+        }
+        if (g_keycfg.state != 0) {
+            /* bar on the entry being assigned */
+            int y = (g_keycfg.entry + 2) * row_h + box_y + line_h;
+            int c = Title_Pulse(ticks * 4, 64, 32);
+            unsigned int color = Video_MapRGB(c, 0x60 - c, 0x60 - c / 2);
+            if (g_keycfg.state == 1) {
+                g_gfxFillRectColor(box_x - 5, y - line_h, box_x + half_w - 15, y + line_gap, color);
+            } else {
+                g_gfxFillRectColor(box_x + col_x - 5, y - line_h, box_x + half_w + col_x - 15, y + line_gap,
+                                   color);
+            }
+        }
+        g = g_game;
+        scale = (float)g->motif_scale;
+        Bg_SetScale(g->option_bg, scale, scale);
+        Bg_Draw(g->option_bg, 1);
+    }
+    Screen_EndFrame();
+    g_keycfg.ticks++;
+    if (accept && g_keycfg.item == KEYCONFIG_EXIT) {
+        KeyConfig_Finish();
+        return 1;
+    }
+    return 0;
+}
+
+static void KeyConfig_Begin(int joystick, int ticks, ScreenLoop *screen, void (*onFinish)(ScreenLoop *screen, int ticks))
+{
+    GameVars *g = g_game;
+    int p, i;
+    memset(&g_keycfg, 0, sizeof(g_keycfg));
+    g_keycfg.active = 1;
+    g_keycfg.joystick = joystick;
+    g_keycfg.ticks = ticks;
+    g_keycfg.screen = screen;
+    g_keycfg.onFinish = onFinish;
+    g_keycfg.saved_key_flag = g_keyboardKeepRepeat;
+    g_keycfg.saved_rate = g_frameRate;
+    g_keycfg.none = joystick ? JOY_NONE : KEY_NONE;
+    g_keycfg.font = g->options_font;
+    g_keycfg.line_h = g_keycfg.font->spacing_y + g_keycfg.font->size_h;
+    g_keycfg.char_w = g_keycfg.font->spacing_x + g_keycfg.font->size_w;
+    g_keycfg.line_gap = g_keycfg.line_h / 6;
+    g_keycfg.row_h = g_keycfg.line_gap + g_keycfg.line_h;
+    g_keycfg.box_h = g_keycfg.row_h * 16 + g_keycfg.line_h;
+    g_keycfg.value_x = g_keycfg.char_w * 14;
+    g_keycfg.box_w = g_keycfg.char_w * 32;
+    g_keycfg.box_x = (g_targetWidth - g_keycfg.box_w) / 2;
+    g_keycfg.half_w = g_keycfg.box_w / 2;
+    g_keycfg.box_y = g_keycfg.line_h + 40;
+    g_keycfg.col_x = g_keycfg.half_w + 15;
+    g_keycfg.bg_color = Video_MapRGB(0x80, 0x60, 0x40);
+    g_keycfg.border_color = Video_MapRGB(0x40, 0x30, 0x20);
     if (!joystick) {
-        keys[0] = g_game->keys[0];
-        keys[1] = g_game->keys[1];
+        g_keycfg.keys[0] = g_game->keys[0];
+        g_keycfg.keys[1] = g_game->keys[1];
     } else {
-        keys[0] = g_game->joy_keys[0];
-        keys[1] = g_game->joy_keys[1];
+        g_keycfg.keys[0] = g_game->joy_keys[0];
+        g_keycfg.keys[1] = g_game->joy_keys[1];
     }
     for (p = 0; p < 2; p++) {
         for (i = 0; i < KEYCONFIG_ENTRIES; i++) {
-            cur[p][i] = keys[p][keyconfig_slots[i]];
+            g_keycfg.cur[p][i] = g_keycfg.keys[p][keyconfig_slots[i]];
         }
     }
-    names[0] = "Config all";
-    names[1] = "Up";
-    names[2] = "Down";
-    names[3] = "Left";
-    names[4] = "Right";
-    names[5] = "A";
-    names[6] = "B";
-    names[7] = "C";
-    names[8] = "X";
-    names[9] = "Y";
-    names[10] = "Z";
-    names[11] = "Start";
-    names[12] = "Default";
-    names[13] = "Exit";
-
+    g_keycfg.names[0] = "Config all";
+    g_keycfg.names[1] = "Up";
+    g_keycfg.names[2] = "Down";
+    g_keycfg.names[3] = "Left";
+    g_keycfg.names[4] = "Right";
+    g_keycfg.names[5] = "A";
+    g_keycfg.names[6] = "B";
+    g_keycfg.names[7] = "C";
+    g_keycfg.names[8] = "X";
+    g_keycfg.names[9] = "Y";
+    g_keycfg.names[10] = "Z";
+    g_keycfg.names[11] = "Start";
+    g_keycfg.names[12] = "Default";
+    g_keycfg.names[13] = "Exit";
     Gfx_SetRenderTarget(g_game->screen, 0);
     Timer_SetFps(60);
     Events_Poll();
@@ -1489,304 +1844,21 @@ int KeyConfig_Run(int joystick, int ticks)
     g_game->frame_skip_count = 0;
     g_game->skip_draw = 0;
     Timer_ResetFrame();
+    Screen_SetModalFrame(KeyConfig_Frame);
+}
 
-    for (;;) {
-        int key = 0, pad = 0, button;
-        int up = 0, down = 0, left = 0, right = 0, accept = 0;
-        void *bg;
-
-        /* input: a key, a joystick button */
-        Events_Poll();
-        if (g_keyboardQueueRead != g_keyboardQueueWrite) {
-            if (!g_keyboardActive) {
-                key = 0;
-            } else {
-                key = g_keyboardQueue[g_keyboardQueueRead];
-                if (++g_keyboardQueueRead >= 0x100) {
-                    g_keyboardQueueRead = 0;
-                }
-            }
-        }
-        if (Pads_CodePending()) {
-            if (!g_padsActive) {
-                pad = 0;
-            } else {
-                if (g_padQueueRead == g_padQueueWrite) {
-                    for (;;) {
-                    }
-                }
-                pad = g_padQueue[g_padQueueRead];
-                if (++g_padQueueRead >= 0x100) {
-                    g_padQueueRead = 0;
-                }
-            }
-        }
-        g = g_game;
-        if (!g->safe_mode) {
-            Video_HandleFullscreenKey(&key);
-            g = g_game;
-        }
-        if (Input_CodePending() && (g_padsActive || g_keyboardActive)) {
-            /* the menu input queue is not used here: drop one code */
-            if (g_keyQueue.read == g_keyQueue.write) {
-                for (;;) {
-                }
-            }
-            if (++g_keyQueue.read >= g_keyQueue.capacity) {
-                g_keyQueue.read = 0;
-            }
-        }
-        button = pad & ~0x60;
-        if (key == SDLK_RETURN || (unsigned int)(button - 5) <= 26) {
-            accept = 1;
-        }
-        if (key == SDLK_UP || button == 1) {
-            up = 1;
-        }
-        if (key == SDLK_DOWN || button == 2) {
-            down = 1;
-        }
-        if (key == SDLK_LEFT || button == 3) {
-            left = 1;
-        }
-        if (key == SDLK_RIGHT || button == 4) {
-            right = 1;
-        }
-        if (state != 0) {
-            down = 0;
-            up = 0;
-            left = 0;
-            right = 0;
-            accept = 0;
-        }
-        if (key == SDLK_F1 || key == SDLK_F2) {
-            player = key != SDLK_F1;
-            item = 0;
-            accept = 1;
-        }
-        if (key == SDLK_F3 || key == SDLK_F4) {
-            player = key != SDLK_F3;
-            item = KEYCONFIG_DEFAULT;
-            accept = 1;
-        }
-        if ((key == SDLK_ESCAPE && state == 0) || g_quitRequested) {
-            item = KEYCONFIG_EXIT;
-            accept = 1;
-        }
-        if (key == SDLK_ESCAPE && state != 0) {
-            /* cancel "Config all" */
-            item = 0;
-            accept = 0;
-            state = 0;
-            memcpy(cur[player], backup[player], sizeof(cur[player]));
-        }
-        if (up) {
-            if (item <= 0) {
-                item = KEYCONFIG_EXIT;
-            } else {
-                item--;
-                if (item >= 1 && item < KEYCONFIG_DEFAULT) {
-                    item = 0;
-                }
-            }
-        }
-        if (down) {
-            if (item >= KEYCONFIG_EXIT) {
-                item = 0;
-            } else {
-                item++;
-                if ((unsigned int)(item - 1) <= 10) {
-                    item = KEYCONFIG_DEFAULT;
-                }
-            }
-        }
-        if (left) {
-            player = 0;
-        }
-        if (right) {
-            player = 1;
-        }
-        if (accept && item == 0) {
-            /* "Config all": the following key presses fill the entries */
-            memcpy(backup[player], cur[player], sizeof(backup[player]));
-            state = player + 1;
-            entry = 0;
-            g_keyboardKeepRepeat = 0;
-            key = 0;
-            pad = 0;
-        } else if (item == KEYCONFIG_DEFAULT && accept) {
-            for (i = 0; i < KEYCONFIG_ENTRIES; i++) {
-                cur[player][i] = !joystick ? keyconfig_default_keys[player][i] : keyconfig_default_joy[player][i];
-            }
-        }
-        if (state != 0 && key != SDLK_ESCAPE) {
-            int assigned = 0;
-            if (!joystick && key != 0 && !(key & 0x200)) {
-                cur[state - 1][entry] = key == SDLK_SPACE ? none : key;
-                assigned = 1;
-            } else if (joystick == 1 && pad != 0 && !(pad & 0x100)) {
-                cur[state - 1][entry] = key == SDLK_SPACE ? none : pad;
-                assigned = 1;
-            } else if (key == SDLK_SPACE) {
-                cur[state - 1][entry] = none;
-                assigned = 1;
-            }
-            if (assigned && ++entry >= KEYCONFIG_ENTRIES) {
-                state = 0;
-                g_keyboardKeepRepeat = 1;
-            }
-        }
-
-        /* draw */
-        bg = g->option_bg;
-        Bg_SetCamera(bg, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
-        Bg_Tick(g->option_bg);
-        if (!g->skip_draw) {
-            GfxRectFn rect = (GfxRectFn)g_gfxFillRectSub;
-            float scale = (float)g->motif_scale;
-            int gaps = 0;
-            const char *hint;
-            Bg_SetScale(g->option_bg, scale, scale);
-            Bg_Draw(g->option_bg, 0);
-            {
-                int x2 = box_x + box_w + 15;
-                int y2 = box_y + box_h;
-                rect(box_x - 15, box_y - 14, x2 - 1, y2 - 1, bg_color);
-                rect(box_x - 16, box_y - 13, box_x - 16, y2 - 2, border_color);
-                rect(x2, box_y - 13, x2, y2 - 2, border_color);
-                rect(box_x - 14, box_y - 15, x2 - 2, box_y - 15, border_color);
-                rect(box_x - 14, y2, x2 - 2, y2, border_color);
-            }
-            KeyConfig_Text(joystick ? "JOYSTICK CONFIG" : "KEY CONFIG", font, (float)(g_targetWidth / 2),
-                           (float)(box_y - 30), FONT_ALIGN_CENTER, 0x100, 0x100, 0x100);
-            {
-                float y = (float)(box_y - line_gap + line_h);
-                KeyConfig_Text("PLAYER 1", font, (float)(box_w / 4 + box_x), y, FONT_ALIGN_CENTER, 0x80, 0x100,
-                               0x100);
-                KeyConfig_Text("PLAYER 2", font, (float)(box_w * 3 / 4 + box_x), y, FONT_ALIGN_CENTER, 0x100, 0x80,
-                               0x80);
-            }
-            if (ticks % 450 < 150) {
-                strcpy(text, "Press a key to assign to entry");
-            } else if (ticks % 450 < 300) {
-                strcpy(text, "Press spacebar to disable entry");
-            } else {
-                strcpy(text, "Press esc to cancel");
-            }
-            if (state == 1) {
-                KeyConfig_Text(text, font, (float)box_x, (float)(row_h * 15 + box_y + line_h), FONT_ALIGN_LEFT,
-                               0xC0, 0xC0, 0xC0);
-            } else if (state == 2) {
-                KeyConfig_Text(text, font, (float)(box_x + box_w), (float)(row_h * 15 + box_y + line_h),
-                               FONT_ALIGN_RIGHT, 0xC0, 0xC0, 0xC0);
-            }
-            for (i = 0; i < KEYCONFIG_ITEMS; i++) {
-                int lr = 0xC0, lg = 0xC0, lb = 0xC0;    /* label (player 1) */
-                int vr = 0xC0, vg = 0xC0, vb = 0xC0;    /* player 2 */
-                int y;
-                if (i == 14 || i == KEYCONFIG_DEFAULT || i == 0) {
-                    gaps++;
-                }
-                y = (i + gaps) * row_h + box_y + line_h;
-                if (i == item) {
-                    unsigned int color;
-                    int c = Title_Pulse(ticks * 4, 64, 32);
-                    if (state == 0) {
-                        color = Video_MapRGB(c, c, c);
-                    } else {
-                        color = Video_MapRGB(0x60, 0x60, 0x60);
-                    }
-                    if (i < KEYCONFIG_EXIT) {
-                        g_gfxFillRectColor(player * col_x + box_x - 5, y - line_h, player * col_x + box_x + half_w - 15,
-                                           y + line_gap, color);
-                    } else {
-                        g_gfxFillRectColor(box_x - 5, y - line_h, box_x + half_w - 15, y + line_gap, color);
-                    }
-                    if (player != 0 && item != KEYCONFIG_EXIT) {
-                        vr = 0xF8;
-                        vg = vb = 0x100;
-                    } else {
-                        lr = 0xF8;
-                        lg = lb = 0x100;
-                    }
-                }
-                if (i > 11 && state != 0) {
-                    break;      /* "Default" and "Exit" are hidden while assigning */
-                }
-                Font_DrawText(names[i], font, box_x, y, FONT_ALIGN_LEFT, 0, lr, lg, lb);
-                if (i <= KEYCONFIG_DEFAULT) {
-                    Font_DrawText(names[i], font, box_x + col_x, y, FONT_ALIGN_LEFT, 0, vr, vg, vb);
-                }
-                hint = NULL;
-                if (i == 0) {
-                    KeyConfig_Text("(F1)", font, (float)(box_x + value_x), (float)y, FONT_ALIGN_RIGHT, 0x100, 0x100,
-                                   0x80);
-                    hint = "(F2)";
-                } else if (i == KEYCONFIG_DEFAULT) {
-                    KeyConfig_Text("(F3)", font, (float)(box_x + value_x), (float)y, FONT_ALIGN_RIGHT, 0x100, 0x100,
-                                   0x80);
-                    hint = "(F4)";
-                } else if (i == KEYCONFIG_EXIT) {
-                    KeyConfig_Text("(Esc)", font, (float)(box_x + value_x), (float)y, FONT_ALIGN_RIGHT, 0x100, 0x100,
-                                   0x80);
-                } else {
-                    KeyConfig_KeyName(joystick, cur[0][i - 1], none, text);
-                    KeyConfig_Text(text, font, (float)(box_x + value_x), (float)y, FONT_ALIGN_RIGHT, lr, lg, lb);
-                    KeyConfig_KeyName(joystick, cur[1][i - 1], none, text);
-                    KeyConfig_Text(text, font, (float)(box_x + value_x + col_x), (float)y, FONT_ALIGN_RIGHT, vr, vg,
-                                   vb);
-                }
-                if (hint != NULL) {
-                    KeyConfig_Text(hint, font, (float)(box_x + value_x + col_x), (float)y, FONT_ALIGN_RIGHT, 0x100,
-                                   0x100, 0x80);
-                }
-            }
-            if (state != 0) {
-                /* bar on the entry being assigned */
-                int y = (entry + 2) * row_h + box_y + line_h;
-                int c = Title_Pulse(ticks * 4, 64, 32);
-                unsigned int color = Video_MapRGB(c, 0x60 - c, 0x60 - c / 2);
-                if (state == 1) {
-                    g_gfxFillRectColor(box_x - 5, y - line_h, box_x + half_w - 15, y + line_gap, color);
-                } else {
-                    g_gfxFillRectColor(box_x + col_x - 5, y - line_h, box_x + half_w + col_x - 15, y + line_gap,
-                                       color);
-                }
-            }
-            g = g_game;
-            scale = (float)g->motif_scale;
-            Bg_SetScale(g->option_bg, scale, scale);
-            Bg_Draw(g->option_bg, 1);
-        }
-        Screen_EndFrame();
-        ticks++;
-        if (accept && item == KEYCONFIG_EXIT) {
-            break;
-        }
-    }
-
-    g = g_game;
-    g->frame_skip_count = 0;
-    g->skip_draw = 0;
-    Timer_ResetFrame();
-    for (p = 0; p < 2; p++) {
-        for (i = 0; i < KEYCONFIG_ENTRIES; i++) {
-            keys[p][keyconfig_slots[i]] = cur[p][i];
-        }
-    }
-    if (joystick == 1) {
-        g = g_game;
-        if (g->use_joystick[0]) {
-            memcpy(g->joy_keys_active[0], g->joy_keys[0], sizeof(g->joy_keys_active[0]));
-        }
-        if (g->use_joystick[1]) {
-            memcpy(g->joy_keys_active[1], g->joy_keys[1], sizeof(g->joy_keys_active[1]));
-        }
-    }
-    Log_Printf("Setting up input\n");
-    Input_Remap();
-    g_keyboardKeepRepeat = saved_key_flag;
-    Timer_SetFps(saved_rate);
+/*
+ * 0x0042BA60: starts the key (joystick = 0) or joystick button (1)
+ * configuration of both players, with its own frame loop at 60 fps over the
+ * options screen's background. The frame stepping is driven by
+ * Screen_TickManaged through the modal frame; this non-blocking entry keeps
+ * the original signature and returns the unchanged ticks count.
+ * Quirk: the original waits forever when a pad or key queue says a code is
+ * pending but its indices are equal (cannot happen).
+ */
+int KeyConfig_Run(int joystick, int ticks)
+{
+    KeyConfig_Begin(joystick, ticks, NULL, NULL);
     return ticks;
 }
 

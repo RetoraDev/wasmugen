@@ -1,4 +1,4 @@
-(function () {
+(async function () {
   'use strict';
 
   var canvas = document.getElementById('canvas');
@@ -62,8 +62,8 @@
       }
     },
     printErr: function (text) {
-      postTrace(text);
       appendTrace(text);
+      postTrace(text);
       if (window.console && window.console.error) {
         window.console.error(text);
       }
@@ -72,7 +72,7 @@
       reportError('Aborted: ' + reason);
     }
   };
-
+  
   Module.preRun = [function () {
     traceText = '';
     try {

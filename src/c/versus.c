@@ -433,34 +433,20 @@ int Versus_Setup(ScreenLoop *screen)
 }
 
 /*
- * 0x00460680: runs the versus screen (precaching both teams meanwhile);
- * returns the next game flow step: 11, 6 when cancelled with escape, 4 when
- * the screen loop failed.
+ * 0x00460680: finishes the versus screen (stopping the team precache);
+ * returns the next game flow step: 11, or 6 when cancelled with escape.
  */
 int Versus_Run(void)
 {
-    ScreenLoop screen;
+    ScreenLoop *screen = Screen_GetActive();
     int next = 11;
-    int done;
+    int done = screen->done;
 
-    if (g_game->precache_enabled) {
-        int side;
-        for (side = 0; side < 2; side++) {
-            Precache_QueueTeam(&g_game->teams[side].members[0]);
-        }
-        Precache_Start();
+    screen->result = done;
+    if (screen->state != NULL) {
+        free(screen->state);
     }
-    Log_Printf("Entering versus screen.\n");
-    Versus_Setup(&screen);      /* the result is not checked */
-    if (!Screen_Run(&screen)) {
-        next = 4;
-    }
-    done = screen.done;
-    screen.result = done;
-    if (screen.state != NULL) {
-        free(screen.state);
-    }
-    memset(&screen, 0, sizeof(screen));
+    memset(screen, 0, sizeof(*screen));
     if (done) {
         Log_Printf("Canceled versus screen.\n");
         next = 6;
@@ -582,21 +568,16 @@ int Victory_Setup(ScreenLoop *screen)
     return 1;
 }
 
-/* 0x00460CB0: runs the victory screen when enabled; the next game flow step: 8 in arcade modes, else 6. */
+/* 0x00460CB0: finishes the victory screen; the next game flow step: 8 in arcade modes, else 6. */
 int Victory_Run(void)
 {
-    ScreenLoop screen;
+    ScreenLoop *screen = Screen_GetActive();
 
-    Log_Printf("Entering victory screen.\n");
-    if (g_game->victory_screen.enabled) {
-        Victory_Setup(&screen);
-        Screen_Run(&screen);
-        screen.result = screen.done;
-        if (screen.state != NULL) {
-            free(screen.state);
-        }
-        memset(&screen, 0, sizeof(screen));
+    screen->result = screen->done;
+    if (screen->state != NULL) {
+        free(screen->state);
     }
+    memset(screen, 0, sizeof(*screen));
     return (g_game->arcade_side != 0) * 2 + 6;
 }
 
@@ -773,20 +754,14 @@ int WinScreen_Setup(ScreenLoop *screen)
     return 1;
 }
 
-/* 0x00461280: runs the win screen; the next game flow step: 17, or 4 when the screen loop failed. */
+/* 0x00461280: finishes the win screen; the next game flow step is 17. */
 int WinScreen_Run(void)
 {
-    ScreenLoop screen;
-    int next = 17;
+    ScreenLoop *screen = Screen_GetActive();
 
-    Log_Printf("Entering win screen.\n");
-    WinScreen_Setup(&screen);   /* the result is not checked */
-    if (!Screen_Run(&screen)) {
-        next = 4;
+    screen->result = screen->done;
+    if (screen->state != NULL) {
+        free(screen->state);
     }
-    screen.result = screen.done;
-    if (screen.state != NULL) {
-        free(screen.state);
-    }
-    return next;
+    return 17;
 }

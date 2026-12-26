@@ -22,6 +22,59 @@
 #define SCREEN_LOCK(m)      pthread_mutex_lock((pthread_mutex_t *)(m))
 #define SCREEN_UNLOCK(m)    pthread_mutex_unlock((pthread_mutex_t *)(m))
 
+/* ------------------------------------------------------------------ mainloop runner (emscripten) */
+static ScreenLoop g_activeScreen;
+static int g_screenActive = 0;
+static void (*g_screenOnFinish)(ScreenLoop *) = NULL;
+static int (*g_modalFrame)(void) = NULL;
+
+int Screen_IsActive(void) { return g_screenActive; }
+int Screen_HasModal(void) { return g_modalFrame != NULL; }
+ScreenLoop *Screen_GetActive(void) { return &g_activeScreen; }
+void Screen_SetModalFrame(int (*fn)(void)) { g_modalFrame = fn; }
+
+int Screen_StartManaged(ScreenLoop *screen, void (*onFinish)(ScreenLoop *))
+{
+    g_activeScreen = *screen; /* copy */
+    g_screenOnFinish = onFinish;
+    g_modalFrame = NULL;
+    if (!Screen_Begin(&g_activeScreen)) {
+        Screen_End(&g_activeScreen);
+        g_screenActive = 0;
+        if (g_screenOnFinish) {
+            void (*cb)(ScreenLoop *) = g_screenOnFinish;
+            g_screenOnFinish = NULL;
+            cb(&g_activeScreen);
+        }
+        return 0;
+    }
+    g_screenActive = 1;
+    return 1;
+}
+
+/* 0 = still running, 1 = finished (and callback called) */
+int Screen_TickManaged(void)
+{
+    if (!g_screenActive) return 1;
+    if (g_modalFrame) {
+        if (g_modalFrame()) {
+            g_modalFrame = NULL;
+        }
+        return 0;
+    }
+    if (Screen_Step(&g_activeScreen)) {
+        Screen_End(&g_activeScreen);
+        g_screenActive = 0;
+        if (g_screenOnFinish) {
+            void (*cb)(ScreenLoop *) = g_screenOnFinish;
+            g_screenOnFinish = NULL;
+            cb(&g_activeScreen);
+        }
+        return 1;
+    }
+    return 0;
+}
+
 /* The global PalFX back to neutral, with a new serial (inlined by the original). */
 static void Gl_ResetPalFx(void)
 {
@@ -898,117 +951,131 @@ static void Gl_ClearQueue(SpriteQueue *q)
  * end). Speed tests and stress tests (kind 4) skip the drawing; a pending
  * round reset (GameVars.round_reset_pending) is done first. Returns 1.
  */
-int Screen_Run(ScreenLoop *screen)
+int Screen_Begin(ScreenLoop *screen)
 {
-    GameVars *g;
-    int i;
-
     g_game->screen_kind = screen->kind;
     Screen_Init(screen);
     if (screen->inner == 0) {
         Game_LoopInit(screen);
     }
     if (screen->init != NULL && !screen->init(screen, screen->state)) {
-        goto end;
+        return 0;
     }
     Screen_Start(screen);
     screen->start_ticks = (int)Timer_GetTicks();
     if (screen->bgm != NULL && !Bgm_Play(screen->bgm)) {
         Log_Printf("Could not load BGM %s\n", (const char *)screen->bgm);
     }
-    g = g_game;
-    for (;;) {
-        if (g->speedtest != 0) {
-            g->frame_skip = 2000;
-            g->speedup = 1;
-            if ((int)g->frames >= 30000) {
-                break;
-            }
-        } else if (g->stresstest != 0 && screen->kind == 4 && g->stresstest != -1) {
-            g->frame_skip = g->stresstest;
-            g->speedup = 1;
+    return 1;
+}
+
+/* 0 = continue, 1 = finished */
+int Screen_Step(ScreenLoop *screen)
+{
+    GameVars *g = g_game;
+    int i;
+
+    if (g->speedtest != 0) {
+        g->frame_skip = 2000;
+        g->speedup = 1;
+        if ((int)g->frames >= 30000) {
+            return 1;
         }
-        if (g->round_reset_pending != 0) {
-            SCREEN_LOCK(&g->precache_mutex);
-            if (g->precache_running) {
-                g->precache_stop = 1;
-            }
-            SCREEN_UNLOCK(&g->precache_mutex);
-            Precache_Stop();
-            Round_Reset();
-            g = g_game;
-            g->round_reset_pending = 0;
+    } else if (g->stresstest != 0 && screen->kind == 4 && g->stresstest != -1) {
+        g->frame_skip = g->stresstest;
+        g->speedup = 1;
+    }
+    if (g->round_reset_pending != 0) {
+        SCREEN_LOCK(&g->precache_mutex);
+        if (g->precache_running) {
+            g->precache_stop = 1;
         }
-        Gl_ClearQueue(g->sprite_layer1);
-        Screen_ReadInput(screen);
-        if (screen->inner == 0) {
-            Game_ReadInput(screen);
+        SCREEN_UNLOCK(&g->precache_mutex);
+        Precache_Stop();
+        Round_Reset();
+        g = g_game;
+        g->round_reset_pending = 0;
+    }
+    Gl_ClearQueue(g->sprite_layer1);
+    Screen_ReadInput(screen);
+    if (screen->inner == 0) {
+        Game_ReadInput(screen);
+    }
+    if (screen->update != NULL && g_game->console_open == 0) {
+        screen->update(screen, screen->state);
+    }
+    if (g_modalFrame != NULL) {
+        /* a modal sub-loop (key config) was started; it owns the frame now */
+        return 0;
+    }
+    Screen_Tick(screen);
+    if (screen->inner == 0) {
+        Game_Tick(screen);
+    }
+    if (screen->tick != NULL && !screen->tick(screen, screen->state)) {
+        g = g_game;
+    } else {
+        g = g_game;
+        if (g->defocus_paused == 0) {
+            SysDrawList *list = g->sysexplods;
+            for (i = 0; i < list->capacity; i++) {
+                SysDraw_Start(list, i);
+            }
         }
-        if (screen->update != NULL && g_game->console_open == 0) {
-            screen->update(screen, screen->state);
-        }
-        Screen_Tick(screen);
-        if (screen->inner == 0) {
-            Game_Tick(screen);
-        }
-        if (screen->tick != NULL && !screen->tick(screen, screen->state)) {
-            g = g_game;
-        } else {
-            g = g_game;
-            if (g->defocus_paused == 0) {
-                SysDrawList *list = g->sysexplods;
-                for (i = 0; i < list->capacity; i++) {
-                    SysDraw_Start(list, i);
-                }
-            }
-            g = g_game;
-            if (g->skip_draw == 0) {
-                if (screen->bg != NULL) {
-                    Bg_SetScale(screen->bg, screen->scale, screen->scale);
-                    Bg_Draw(screen->bg, 0);
-                }
-                if (screen->cutscene != 0 && ((Cutscene *)(intptr_t)screen->cutscene)->type == CUTSCENE_STORYBOARD) {
-                    Storyboard_Draw(((Cutscene *)(intptr_t)screen->cutscene)->storyboard);
-                }
-            }
-            if (screen->inner == 0) {
-                Game_Draw(screen);
-            }
-            if (screen->draw != NULL) {
-                screen->draw(screen, screen->state);
-            }
-            g = g_game;
-            if (g->skip_draw == 0 && screen->bg != NULL) {
+        g = g_game;
+        if (g->skip_draw == 0) {
+            if (screen->bg != NULL) {
                 Bg_SetScale(screen->bg, screen->scale, screen->scale);
-                Bg_Draw(screen->bg, 1);
+                Bg_Draw(screen->bg, 0);
             }
-            g = g_game;
-            if (g->skip_draw == 0 && g->fade.type == FADE_BARS) {
-                Fade_DrawBars(&g->fade);
-            }
-            if (screen->overlay != NULL) {
-                screen->overlay(screen, screen->state);
-            }
-            if (g_game->skip_draw != 0) {
-                screen->skipped_frames++;
-            }
-            Screen_EndFrame();
-            g = g_game;
-            g->no_sounds = 0;
-            if (g->defocus_paused == 0) {
-                g->frames++;
-                screen->ticks++;
-                screen->idle_ticks++;
-            }
-            if (g->frame_step != 0) {
-                g->frame_step = 0;
-                g->defocus_paused = 1;
+            if (screen->cutscene != 0 && ((Cutscene *)(intptr_t)screen->cutscene)->type == CUTSCENE_STORYBOARD) {
+                Storyboard_Draw(((Cutscene *)(intptr_t)screen->cutscene)->storyboard);
             }
         }
-        if (screen->fade_out != 0 && screen->fade_ticks <= 0) {
-            break;
+        if (screen->inner == 0) {
+            Game_Draw(screen);
+        }
+        if (screen->draw != NULL) {
+            screen->draw(screen, screen->state);
+        }
+        g = g_game;
+        if (g->skip_draw == 0 && screen->bg != NULL) {
+            Bg_SetScale(screen->bg, screen->scale, screen->scale);
+            Bg_Draw(screen->bg, 1);
+        }
+        g = g_game;
+        if (g->skip_draw == 0 && g->fade.type == FADE_BARS) {
+            Fade_DrawBars(&g->fade);
+        }
+        if (screen->overlay != NULL) {
+            screen->overlay(screen, screen->state);
+        }
+        if (g_game->skip_draw != 0) {
+            screen->skipped_frames++;
+        }
+        Screen_EndFrame();
+        g = g_game;
+        g->no_sounds = 0;
+        if (g->defocus_paused == 0) {
+            g->frames++;
+            screen->ticks++;
+            screen->idle_ticks++;
+        }
+        if (g->frame_step != 0) {
+            g->frame_step = 0;
+            g->defocus_paused = 1;
         }
     }
+    if (screen->fade_out != 0 && screen->fade_ticks <= 0) {
+        return 1;
+    }
+    return 0;
+}
+
+void Screen_End(ScreenLoop *screen)
+{
+    GameVars *g = g_game;
+
     if (g->precache_enabled != 0) {
         int running;
         SCREEN_LOCK(&g->precache_mutex);
@@ -1019,7 +1086,6 @@ int Screen_Run(ScreenLoop *screen)
             Precache_Stop();
         }
     }
-end:
     screen->end_ticks = (int)Timer_GetTicks();
     screen->end_frame = (int)g_game->frames;
     if (screen->end != NULL && !screen->end(screen, screen->state)) {
@@ -1029,7 +1095,15 @@ end:
         Game_LoopDeinit(screen);
     }
     Screen_Finish(screen);
-    return 1;
+}
+
+int Screen_Run(ScreenLoop *screen)
+{
+    /*
+     * Legacy entry point: starts the screen on the managed main-loop runner
+     * instead of blocking until it ends.
+     */
+    return Screen_StartManaged(screen, NULL);
 }
 
 /* ------------------------------------------------------------------ pause and fps overlays */

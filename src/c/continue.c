@@ -253,22 +253,19 @@ int Continue_Setup(ScreenLoop *screen)
 }
 
 /*
- * 0x0040F4B0: runs the continue screen; returns the next game flow step:
+ * 0x0040F4B0: finishes the continue screen; returns the next game flow step:
  * 14 when the player gave up, else 7 or 10 (GameVars.continue_reselect).
  */
 int Continue_Run(void)
 {
-    ScreenLoop screen;
+    ScreenLoop *screen = Screen_GetActive();
     GameVars *g;
 
-    Log_Printf("Entering continue screen.\n");
-    Continue_Setup(&screen);
-    Screen_Run(&screen);
-    screen.result = screen.done;
-    if (screen.state != NULL) {
-        free(screen.state);
+    screen->result = screen->done;
+    if (screen->state != NULL) {
+        free(screen->state);
     }
-    memset(&screen, 0, sizeof(screen));
+    memset(screen, 0, sizeof(*screen));
     g = g_game;
     if (g->continued != 0) {
         return g->continue_reselect != 0 ? 7 : 10;

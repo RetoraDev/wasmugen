@@ -111,7 +111,7 @@ int main(int argc, char **argv)
     fflush(stdout);
 
 #ifdef __EMSCRIPTEN__
-    emscripten_set_main_loop(mainloop, 60, 1);
+    emscripten_set_main_loop(mainloop, 0, 1);
 #else
     for (;;) {
         mainloop();

@@ -139,10 +139,15 @@ int Timer_WaitFrame(void)
 {
     long long behind = Timer_GetFrame() - g_timerFrame;
     if (behind < 0) behind = 0;
+#ifdef __EMSCRIPTEN__
+    /* Pacing is handled by emscripten_set_main_loop (RAF). */
+    return (int)behind;
+#else
     {
         int ms = (int)(Timer_GetFrameTimeLeft() * 1000 / g_timerFrequency);
         if (ms > 2) Sleep(ms - 1);
         while (Timer_GetFrameTimeLeft() > 0) Sleep(0);
     }
     return (int)behind;
+#endif
 }

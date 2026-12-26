@@ -75,4 +75,6 @@
 
 #include "symbols.h"
 
+int Gameflow_Step(void);
+int Storyboard_StartManaged(const char *path, void (*onFinish)(ScreenLoop *));
 #endif /* MUGEN_H */
