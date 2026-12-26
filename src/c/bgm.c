@@ -374,9 +374,15 @@ int Bgm_Init(DynArray *plugins, int resample_method, int resample_quality, doubl
 {
     int i;
 
+#ifdef __EMSCRIPTEN__
+    if (g_bgmInitialized != 0) {
+        return 1;
+    }
+#else
     if (plugins == NULL || g_bgmInitialized != 0) {
         return 1;
     }
+#endif
     g_bgmFormat = g_sndFormat;
     g_bgmChunk = g_sndChunkSize;
     if (volume < 0.0) {
@@ -390,6 +396,31 @@ int Bgm_Init(DynArray *plugins, int resample_method, int resample_quality, doubl
     g_bgmSubsystems = dynarray_new();
     g_bgmExtensions = dynarray_new();
 
+#ifdef __EMSCRIPTEN__
+    {
+        const BgmSubsystem *sub = &g_bgmWebSubsystem;
+        BgmPluginConfig config;
+        BgmHostCallbacks host;
+        const char *def;
+        int err;
+
+        if (!Bgm_RegisterSubsystem(sub)) {
+            MatchLog_Printf(3, "Internal error while registering plugin: web\n");
+            return 0;
+        }
+        def = sub->extensions();
+        DynArray_Push(g_bgmExtensions, &def);
+        config.format = g_bgmFormat;
+        config.settings = NULL;
+        host.get_extension = Bgm_GetExtension;
+        host.get_loop = Bgm_GetLoopInfo;
+        host.reserved = NULL;
+        err = sub->init(&config, &host, BgmSettings_Get);
+        if (err != 0) {
+            return 0;
+        }
+    }
+#else
     for (i = 0; i < plugins->count; i++) {
         BgmPluginEntry *e = ((BgmPluginEntry **)plugins->data)[i];
         const BgmSubsystem *sub;
@@ -443,7 +474,17 @@ int Bgm_Init(DynArray *plugins, int resample_method, int resample_quality, doubl
             return 0;
         }
     }
+#endif
 
+#ifdef __EMSCRIPTEN__
+    (void)resample_method;
+    (void)resample_quality;
+    MatchLog_Printf(9, "BGMThreadInit returned %d\n", BgmThread_Init(&g_bgmFormat, g_bgmChunk));
+    g_bgmInitialized = 1;
+    g_bgmActive = 1;
+    g_bgmBackgroundMode = BGM_BG_PLAY;
+    return 1;
+#else
     switch (resample_method) {
     case SND_RESAMPLE_SDL:
         MatchLog_Printf(3, "The chosen resampling method is of unacceptable quality.\n");
@@ -465,6 +506,7 @@ int Bgm_Init(DynArray *plugins, int resample_method, int resample_quality, doubl
         MatchLog_Printf(3, "Unrecognized resampling method: %d\n", resample_method);
         return 0;
     }
+#endif
 }
 
 /* 0x00470740: stops the BGM thread and frees the plugins and the resampler (libresample stays initialised). */
@@ -490,10 +532,12 @@ void Bgm_Deinit(void)
     memset(&g_bgmFormat, 0, sizeof(g_bgmFormat));
     g_bgmChunk = 0;
     g_bgmBackgroundMode = 0;
-    if (r->quality != NULL) {
-        free(r->quality);
+    if (r != NULL) {
+        if (r->quality != NULL) {
+            free(r->quality);
+        }
+        free(r);
     }
-    free(r);
     g_bgmResampler = NULL;
     g_bgmGetHandle = NULL;
 }

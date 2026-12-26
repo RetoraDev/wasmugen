@@ -2,10 +2,9 @@ html, body { margin: 0; padding: 0; height: 100%; background: #111; overflow: hi
 body { display: flex; align-items: center; justify-content: center; }
 #canvas {
   display: block;
-  max-width: 100vw;
-  max-height: 100vh;
-  width: auto;
-  height: auto;
+  width: 100vw;
+  height: 100vh;
+  object-fit: contain;
   image-rendering: pixelated;
   background: #000;
 }
@@ -86,10 +85,16 @@ body { display: flex; align-items: center; justify-content: center; }
   background: rgba(255, 255, 255, 0.42);
   filter: brightness(1.4);
 }
+#opad .btn[data-btn="A"] { left: 50%; top: 80%; }
+#opad .btn[data-btn="B"] { left: 80%; top: 50%; }
+#opad .btn[data-btn="X"] { left: 20%; top: 50%; }
+#opad .btn[data-btn="Y"] { left: 50%; top: 20%; }
+/*
 #opad .btn[data-btn="X"] { left: 50%; top: 20%; }
 #opad .btn[data-btn="B"] { left: 80%; top: 50%; }
 #opad .btn[data-btn="Y"] { left: 50%; top: 80%; }
 #opad .btn[data-btn="A"] { left: 20%; top: 50%; }
+*/
 .shoulder {
   width: 60px;
   height: 32px;

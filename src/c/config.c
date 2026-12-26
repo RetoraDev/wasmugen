@@ -350,10 +350,13 @@ int Config_Load(void)
     g->wav_channels = 8;
     Ini_GetInt(ini, "wavchannels", &g->wav_channels);
     g_game->unused_128EC = -1;
+    g_bgmPreferMemfs = 0;
     if (Ini_SelectGroup(ini, "music") == -1) {
         g_game->music_plugins = NULL;
     } else {
         g_game->music_plugins = BgmPlugins_Load(ini);
+        Ini_Rewind(ini);
+        Ini_GetIntDef(ini, "PreferMemfs", &g_bgmPreferMemfs, 0);
     }
 
     /* [Misc] */

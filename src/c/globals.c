@@ -3,8 +3,12 @@
 
 #include "mugen.h"
 
+#ifdef __EMSCRIPTEN__
+BgmSubsystem g_bgmWebSubsystem = { Bgm_BuiltinVersion, WebBgm_Extensions, WebBgm_Init, WebBgm_Deinit, WebBgm_Create, WebBgm_Destroy, WebBgm_IsPlaying, WebBgm_Start, WebBgm_Stop, WebBgm_Rewind, WebBgm_Seek, WebBgm_Open, WebBgm_Close, WebBgm_GetVolume, WebBgm_SetVolume, WebBgm_GetLoopFlag, WebBgm_SetLoopFlag, WebBgm_GetLoopPoints, WebBgm_SetLoopPoints, WebBgm_SetEndCallback, WebBgm_StrError, WebBgm_Read, NULL, WebBgm_StartPaused, WebBgm_IsPaused, WebBgm_Pause, WebBgm_Resume, WebBgm_SetMute, WebBgm_GetMute, NULL };
+#else
 BgmSubsystem g_bgmSdlmixSubsystem = { Bgm_BuiltinVersion, Sdlmix_Extensions, Sdlmix_Init, Stub_ReturnZero, Sdlmix_Create, Sdlmix_Destroy, Sdlmix_IsPlaying, Sdlmix_Start, Sdlmix_Stop, Sdlmix_Rewind, Sdlmix_Seek, Sdlmix_Open, Sdlmix_Close, Sdlmix_GetVolume, Sdlmix_SetVolume, Sdlmix_GetLoopFlag, Sdlmix_SetLoopFlag, Sdlmix_GetLoopPoints, Sdlmix_SetLoopPoints, Sdlmix_SetEndCallback, Sdlmix_StrError, Sdlmix_Read, NULL, Sdlmix_Poll, Sdlmix_IsPaused, Sdlmix_Pause, Sdlmix_Resume, Sdlmix_SetMute, Sdlmix_GetMute, NULL }; /* 0x004f17a0 */
 BgmSubsystem g_bgmMpg123Subsystem = { Bgm_BuiltinVersion, Mpg123_Extensions, Mpg123_Init, Mpg123_Deinit, Mpg123_Create, Mpg123_Destroy, Mpg123_IsPlaying, Mpg123_Start, Mpg123_Stop, Mpg123_Rewind, Mpg123_Seek, Mpg123_Open, Mpg123_Close, Mpg123_GetVolume, Mpg123_SetVolume, Mpg123_GetLoopFlag, Mpg123_SetLoopFlag, Mpg123_GetLoopPoints, Mpg123_SetLoopPoints, Mpg123_SetEndCallback, Mpg123_StrError, Mpg123_Read, Mpg123_GetFormatOf, NULL, NULL, NULL, NULL, NULL, NULL, NULL }; /* 0x004f1818 */
+#endif
 const ResamplerVtbl g_resamplerVtbl = { Resampler_Open, Resampler_Create, Resampler_Close, Resampler_InputNeeded, Resampler_State, Resampler_Write, Resampler_Read, Resampler_InFormat, Resampler_OutFormat, Resampler_Reset, Resampler_InBlock, Resampler_OutBlock }; /* 0x004f1890 */
 SpriteEncodeFn g_spriteEncoders[13] = { NULL, NULL, (SpriteEncodeFn)Rle8_Encode, (SpriteEncodeFn)Rle5_Encode, (SpriteEncodeFn)Lz5_Encode, NULL, NULL, NULL, NULL, NULL, (SpriteEncodeFn)Png_Encode8, (SpriteEncodeFn)Png_Encode24, (SpriteEncodeFn)Png_Encode32 }; /* 0x004f19e0 */
 SpriteDecodeFn g_spriteDecoders[13] = { NULL, NULL, (SpriteDecodeFn)Rle8_Decode, (SpriteDecodeFn)Rle5_Decode, (SpriteDecodeFn)Lz5_Decode, NULL, NULL, NULL, NULL, NULL, (SpriteDecodeFn)Png_Decode, (SpriteDecodeFn)Png_Decode, (SpriteDecodeFn)Png_Decode }; /* 0x004f1a14 */
@@ -98,6 +102,7 @@ double g_bgmVolume; /* 0x00503898 */
 AudioFormat g_bgmFormat; /* 0x005038a0 */
 int g_bgmChunk; /* 0x005038b0 */
 int g_bgmBackgroundMode; /* 0x005038b4 */
+int g_bgmPreferMemfs;
 Resampler * g_bgmResampler; /* 0x005038b8 */
 DynArray * g_bgmSubsystems; /* 0x005038bc */
 DynArray * g_bgmExtensions; /* 0x005038c0 */

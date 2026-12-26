@@ -16,9 +16,13 @@
  */
 #include <SDL.h>
 #include <SDL_mixer.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 #include "mugen.h"
 
+#ifndef __EMSCRIPTEN__
 /* mpg123 constants used here (mpg123.h). */
 #define MPG123_RVA              5
 #define MPG123_NEW_FORMAT       (-11)
@@ -70,12 +74,15 @@ int Mpg123_LoadSymbols(void)
     return 1;
 }
 
+#endif
+
 /* 0x0048ADD0: version of both built-in plugins (1.0.0.0). */
 unsigned int Bgm_BuiltinVersion(void)
 {
     return 0x01000000;
 }
 
+#ifndef __EMSCRIPTEN__
 /* 0x0048ADE0: the mpg123 plugin's default extension list. */
 const char *Mpg123_Extensions(void)
 {
@@ -853,12 +860,15 @@ int Sdlmix_Init(const BgmPluginConfig *config, const BgmHostCallbacks *host, Bgm
     return 0;
 }
 
+#endif
+
 /* 0x0048BE70: returns 0 (the sdlmix deinit, also used elsewhere as an empty callback). */
 int Stub_ReturnZero(void)
 {
     return 0;
 }
 
+#ifndef __EMSCRIPTEN__
 /* 0x0048BE80: the sdlmix instance (only one: NULL while it exists). */
 void *Sdlmix_Create(void)
 {
@@ -1202,3 +1212,421 @@ int Sdlmix_Poll(void *instance)
     }
     return 0;
 }
+#endif
+
+#ifdef __EMSCRIPTEN__
+/* ------------------------------------------------------------------ web */
+
+typedef struct WebBgmInstance {
+    int loop;
+    int loop_start;
+    int loop_end;
+    double volume;
+    int muted;
+    int playing;
+    int paused;
+    int finished;
+    int ended;
+    int loaded;
+    BgmEndFn end_callback;
+    void *end_arg;
+} WebBgmInstance;
+
+static WebBgmInstance *g_webBgmInstance;
+static AudioFormat g_webBgmFormat;
+
+static const char *const g_webBgmErrors[] = {
+    "OK",
+    "Browser audio is not available.",
+    "No music file loaded!",
+    "Error attempting to load the file."
+};
+
+EM_JS(int, WebBgm_JsLoad, (const char *path, int preferMemfs, int loop), {
+  if (typeof window === 'undefined' || !window.JSMugenBgm) return 0;
+  try {
+    return window.JSMugenBgm.load(UTF8ToString(path), !!preferMemfs, !!loop) ? 1 : 0;
+  } catch (e) {
+    return 0;
+  }
+});
+
+EM_JS(int, WebBgm_JsPlay, (), {
+  if (typeof window === 'undefined' || !window.JSMugenBgm) return 0;
+  try { return window.JSMugenBgm.play() ? 1 : 0; } catch (e) { return 0; }
+});
+
+EM_JS(void, WebBgm_JsPause, (), {
+  if (typeof window !== 'undefined' && window.JSMugenBgm) window.JSMugenBgm.pause();
+});
+
+EM_JS(int, WebBgm_JsResume, (), {
+  if (typeof window === 'undefined' || !window.JSMugenBgm) return 0;
+  try { return window.JSMugenBgm.resume() ? 1 : 0; } catch (e) { return 0; }
+});
+
+EM_JS(void, WebBgm_JsStop, (), {
+  if (typeof window !== 'undefined' && window.JSMugenBgm) window.JSMugenBgm.stop();
+});
+
+EM_JS(void, WebBgm_JsRewind, (), {
+  if (typeof window !== 'undefined' && window.JSMugenBgm) window.JSMugenBgm.rewind();
+});
+
+EM_JS(void, WebBgm_JsSeek, (double seconds), {
+  if (typeof window !== 'undefined' && window.JSMugenBgm) window.JSMugenBgm.seek(seconds);
+});
+
+EM_JS(void, WebBgm_JsSetLoop, (int loop), {
+  if (typeof window !== 'undefined' && window.JSMugenBgm) window.JSMugenBgm.setLoop(!!loop);
+});
+
+EM_JS(void, WebBgm_JsSetVolume, (double percent), {
+  if (typeof window !== 'undefined' && window.JSMugenBgm) window.JSMugenBgm.setVolume(percent);
+});
+
+EM_JS(void, WebBgm_JsSetMute, (int muted), {
+  if (typeof window !== 'undefined' && window.JSMugenBgm) window.JSMugenBgm.setMute(!!muted);
+});
+
+EM_JS(int, WebBgm_JsEnded, (), {
+  if (typeof window === 'undefined' || !window.JSMugenBgm) return 0;
+  try { return window.JSMugenBgm.isEnded() ? 1 : 0; } catch (e) { return 0; }
+});
+
+EM_JS(void, WebBgm_JsClose, (), {
+  if (typeof window !== 'undefined' && window.JSMugenBgm) window.JSMugenBgm.close();
+});
+
+const char *WebBgm_Extensions(void)
+{
+    return "mp3,ogg,oga,vorbis,wav,m4a,aac,flac,opus,webm";
+}
+
+int WebBgm_Init(const BgmPluginConfig *config, const BgmHostCallbacks *host, BgmSettingFn get_setting)
+{
+    (void)host;
+    (void)get_setting;
+    g_webBgmFormat = config->format;
+    Log_Printf("[WebBgm] init rate=%d channels=%d format=%d preferMemfs=%d\n",
+               g_webBgmFormat.rate, g_webBgmFormat.channels,
+               g_webBgmFormat.format, g_bgmPreferMemfs);
+    return 0;
+}
+
+void WebBgm_Deinit(void)
+{
+    Log_Printf("[WebBgm] deinit\n");
+    if (g_webBgmInstance != NULL) {
+        WebBgm_JsClose();
+    }
+}
+
+void *WebBgm_Create(void)
+{
+    WebBgmInstance *inst;
+
+    if (g_webBgmInstance != NULL) {
+        return NULL;
+    }
+    inst = calloc(1, sizeof(WebBgmInstance));
+    if (inst == NULL) {
+        g_outOfMemory = 1;
+        return NULL;
+    }
+    inst->volume = 100.0;
+    g_webBgmInstance = inst;
+    Log_Printf("[WebBgm] create instance=%p\n", (void *)inst);
+    return inst;
+}
+
+void WebBgm_Destroy(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    if (inst != NULL) {
+        WebBgm_JsClose();
+        free(inst);
+    }
+    if (g_webBgmInstance == inst) {
+        g_webBgmInstance = NULL;
+    }
+}
+
+int WebBgm_Open(void *instance, const BgmPluginIo *io, BgmInfo *info, BgmOpenResult *out)
+{
+    WebBgmInstance *inst = instance;
+
+    (void)io;
+    memset(out, 0, sizeof(*out));
+    inst->ended = 0;
+    inst->finished = 0;
+    inst->playing = 0;
+    inst->paused = 0;
+    inst->loop = info->loop;
+    inst->loop_start = info->loop_start;
+    inst->loop_end = info->loop_end;
+    Log_Printf("[WebBgm] open path='%s' volume=%g loop=%d preferMemfs=%d\n",
+               info->path, info->volume, info->loop, g_bgmPreferMemfs);
+    if (!WebBgm_JsLoad(info->path, g_bgmPreferMemfs, inst->loop)) {
+        Log_Printf("[WebBgm] open FAILED path='%s'\n", info->path);
+        inst->loaded = 0;
+        return 3;
+    }
+    inst->loaded = 1;
+    Log_Printf("[WebBgm] open OK\n");
+    return 0;
+}
+
+int WebBgm_Close(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    if (inst != NULL) {
+        inst->loaded = 0;
+        inst->playing = 0;
+        inst->paused = 0;
+        inst->finished = 0;
+        inst->ended = 0;
+    }
+    Log_Printf("[WebBgm] close\n");
+    WebBgm_JsClose();
+    return 0;
+}
+
+int WebBgm_Start(void *instance)
+{
+    WebBgmInstance *inst = instance;
+    int ret;
+
+    if (!inst->loaded) {
+        Log_Printf("[WebBgm] start skipped: not loaded\n");
+        return 2;
+    }
+    inst->finished = 0;
+    inst->ended = 0;
+    inst->paused = 0;
+    inst->playing = 1;
+    ret = WebBgm_JsPlay();
+    Log_Printf("[WebBgm] start jsPlay=%d volume=%g\n", ret, inst->volume);
+    return 0;
+}
+
+int WebBgm_StartPaused(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    if (!inst->loaded) {
+        return 2;
+    }
+    inst->finished = 0;
+    inst->ended = 0;
+    inst->paused = 1;
+    inst->playing = 1;
+    Log_Printf("[WebBgm] startPaused\n");
+    WebBgm_JsPause();
+    return 0;
+}
+
+int WebBgm_Stop(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    if (inst != NULL) {
+        inst->playing = 0;
+        inst->paused = 0;
+        inst->finished = 0;
+        inst->ended = 0;
+    }
+    Log_Printf("[WebBgm] stop\n");
+    WebBgm_JsStop();
+    return 0;
+}
+
+int WebBgm_Rewind(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    (void)inst;
+    WebBgm_JsRewind();
+    return 0;
+}
+
+int WebBgm_Seek(void *instance, int pos)
+{
+    int rate = g_webBgmFormat.rate > 0 ? g_webBgmFormat.rate : 44100;
+
+    (void)instance;
+    WebBgm_JsSeek((double)pos / rate);
+    return 0;
+}
+
+int WebBgm_IsPlaying(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    if (!inst->loaded) {
+        return 0;
+    }
+    if (inst->finished) {
+        return 1;
+    }
+    return inst->playing;
+}
+
+int WebBgm_IsPaused(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    if (inst->finished) {
+        return 1;
+    }
+    return inst->paused;
+}
+
+int WebBgm_Pause(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    inst->paused = 1;
+    Log_Printf("[WebBgm] pause\n");
+    WebBgm_JsPause();
+    return 0;
+}
+
+int WebBgm_Resume(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    inst->paused = 0;
+    inst->finished = 0;
+    Log_Printf("[WebBgm] resume\n");
+    WebBgm_JsResume();
+    return 0;
+}
+
+double WebBgm_GetVolume(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    return inst->volume;
+}
+
+int WebBgm_SetVolume(void *instance, double volume)
+{
+    WebBgmInstance *inst = instance;
+
+    if (volume < 0.0) {
+        volume = 0.0;
+    } else if (volume > 100.0) {
+        volume = 100.0;
+    }
+    inst->volume = volume;
+    Log_Printf("[WebBgm] setVolume=%g\n", volume);
+    WebBgm_JsSetVolume(volume);
+    return 0;
+}
+
+int WebBgm_GetLoopFlag(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    return inst->loop;
+}
+
+int WebBgm_SetLoopFlag(void *instance, int loop)
+{
+    WebBgmInstance *inst = instance;
+
+    if (loop != inst->loop && inst->playing) {
+        return 1;
+    }
+    inst->loop = loop;
+    WebBgm_JsSetLoop(loop);
+    return 0;
+}
+
+int WebBgm_GetLoopPoints(void *instance, int *start, int *end)
+{
+    WebBgmInstance *inst = instance;
+
+    if (start != NULL) {
+        *start = inst->loop_start;
+    }
+    if (end != NULL) {
+        *end = inst->loop_end;
+    }
+    return 0;
+}
+
+int WebBgm_SetLoopPoints(void *instance, int start, int end)
+{
+    WebBgmInstance *inst = instance;
+
+    inst->loop_start = start;
+    inst->loop_end = end;
+    return 0;
+}
+
+int WebBgm_Read(void *instance, void *buf, unsigned int size, unsigned int *got, int *event)
+{
+    WebBgmInstance *inst = instance;
+
+    (void)buf;
+    (void)size;
+    (void)got;
+    if (event != NULL) {
+        *event = inst->ended;
+    }
+    return 0;
+}
+
+void WebBgm_SetEndCallback(void *instance, BgmEndFn fn, void *arg)
+{
+    WebBgmInstance *inst = instance;
+
+    inst->end_callback = fn;
+    inst->end_arg = arg;
+}
+
+const char *WebBgm_StrError(void *instance, int err)
+{
+    (void)instance;
+    if (err < 0 || err > 3) {
+        return NULL;
+    }
+    return g_webBgmErrors[err];
+}
+
+int WebBgm_SetMute(void *instance, int muted)
+{
+    WebBgmInstance *inst = instance;
+
+    muted = muted ? 1 : 0;
+    if (inst->muted == muted) {
+        return 0;
+    }
+    inst->muted = muted;
+    Log_Printf("[WebBgm] setMute=%d\n", muted);
+    WebBgm_JsSetMute(muted);
+    return 0;
+}
+
+int WebBgm_GetMute(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    return inst->muted;
+}
+
+int WebBgm_Poll(void *instance)
+{
+    WebBgmInstance *inst = instance;
+
+    if (inst->loaded && !inst->finished && WebBgm_JsEnded()) {
+        Log_Printf("[WebBgm] ended\n");
+        inst->finished = 1;
+    }
+    return 0;
+}
+#endif

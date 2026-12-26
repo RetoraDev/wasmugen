@@ -10,15 +10,15 @@
   <canvas id="canvas" width="320" height="240" tabindex="0"></canvas>
   <div id="status">Loading...</div>
   <pre id="trace"></pre>
-  <div class="controls">
+  <div class="controls visible">
     <div id="back" class="ctrl" data-btn="BACK" role="button" aria-label="Back">Back</div>
     <div id="dpad" class="ctrl" aria-label="Directional pad">
       <div class="dpad-thumb"></div>
     </div>
     <div id="opad" class="ctrl">
-      <div class="btn" data-btn="X">X</div>
       <div class="btn" data-btn="A">A</div>
       <div class="btn" data-btn="B">B</div>
+      <div class="btn" data-btn="X">X</div>
       <div class="btn" data-btn="Y">Y</div>
     </div>
     <div id="l" class="ctrl shoulder" data-btn="C">C</div>
@@ -28,6 +28,7 @@
   </div>
   <!-- eruda -->
   <script src="js/fs.js"></script>
+  <script src="js/bgm.js"></script>
   <script src="js/boot.js"></script>
   <script src="js/controls.js"></script>
   <script src="mugen.js"></script>

@@ -32,16 +32,16 @@ SOURCES="$(find src/c -maxdepth 1 -name '*.c')
 $(find src/c/third_party -name '*.c' ! -path 'src/c/third_party/glew-1.5.4/*' | sort)
 $(find src/c/platform -maxdepth 1 -name '*.c')"
 
+
 mkdir -p dist
 # shellcheck disable=SC2086
 emcc $SOURCES \
   -include src/c/platform/win32_compat.h \
   -I src/c/platform \
   -I src/c \
-  -I src/c/third_party/libpng-1.2.38 \
   -I src/c/third_party/lua-5.1.4/src \
   -I src/c/third_party/minizip-0.15 \
-  -I src/c/third_party/stb \
+  -I src/c/third_party/libpng-1.2.38 \
   -Wno-ignored-attributes \
   -DPTW32_STATIC_LIB \
   -DPNG_NO_MMX_CODE \
@@ -52,13 +52,16 @@ emcc $SOURCES \
   -sUSE_SDL_MIXER=2 \
   -sUSE_SDL_TTF=2 \
   -sALLOW_MEMORY_GROWTH=1 \
+  -sINITIAL_HEAP=64mb \
   -sFORCE_FILESYSTEM=1 \
   -sENVIRONMENT=web \
   -sMODULARIZE=1 \
   -sEXPORT_NAME=MugenFactory \
-  -sWASM_ASYNC_COMPILATION=1 \
+  -sMIN_WEBGL_VERSION=2 \
+  -sMAX_WEBGL_VERSION=2 \
   -sEXPORTED_RUNTIME_METHODS=FS,ccall,callMain \
-  -sEXPORTED_FUNCTIONS=_main,_Keyboard_HandleKey,_Input_OnPadButton \
+  -sEXPORTED_FUNCTIONS=_main,_shutdown,_Keyboard_HandleKey,_Input_OnPadButton \
+  -sINVOKE_RUN=0 \
   -lz \
   -o dist/mugen.js
 

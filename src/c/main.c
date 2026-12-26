@@ -82,6 +82,9 @@ static void Main_Frame(void)
         }
         g_mainInitialized = 1;
     }
+#ifdef __EMSCRIPTEN__
+    BgmThread_Pump();
+#endif
     if (Screen_IsActive()) {
 #ifdef __EMSCRIPTEN__
         /* Keep the screen loop at its own frame rate on high-refresh displays.
@@ -132,7 +135,7 @@ int main(int argc, char *argv[])
     Log_Printf("Parse command line OK\n");
 
 #ifdef __EMSCRIPTEN__
-    emscripten_set_main_loop(Main_Frame, 0, 1);
+    emscripten_set_main_loop(Main_Frame, 0, 0);
 #else
     if (!Main_Init()) {
         Main_Shutdown();
@@ -143,6 +146,15 @@ int main(int argc, char *argv[])
         Main_Frame();
     }
 #endif
+    return 0;
+}
+
+int shutdown(void)
+{
+    Main_Shutdown();
+    emscripten_cancel_main_loop();
+    emscripten_force_exit(0);
+    exit(0);
     return 0;
 }
 

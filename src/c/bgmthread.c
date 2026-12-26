@@ -68,9 +68,11 @@ static int dynarray_push(DynArray *a, const void *elem)
 int BgmThread_Init(const AudioFormat *format, int chunk)
 {
     BgmThreadStart *start;
+#ifndef __EMSCRIPTEN__
     pthread_attr_t attr;
     struct sched_param param;
     pthread_t thread;
+#endif
     int sample_size;
     int err;
 
@@ -117,11 +119,15 @@ int BgmThread_Init(const AudioFormat *format, int chunk)
     }
     g_bgmStream = Bgm_StreamCreate();
     g_bgmThreadRunning = 1;
+    g_bgmRing->paused = 1;
+    g_bgmRing->stopped = 1;
+#ifdef __EMSCRIPTEN__
+    free(start);
+    return 0;
+#else
     pthread_attr_init(&attr);
     memset(&param, 0, sizeof(param));
     pthread_attr_setschedparam(&attr, &param);
-    g_bgmRing->paused = 1;
-    g_bgmRing->stopped = 1;
     pthread_attr_destroy(&attr);
     pthread_mutex_lock((pthread_mutex_t *)&start->mutex);
     err = pthread_create(&thread, NULL, BgmThread_Main, start);
@@ -132,6 +138,7 @@ int BgmThread_Init(const AudioFormat *format, int chunk)
     pthread_cond_destroy((pthread_cond_t *)&start->cond);
     free(start);
     return err;
+#endif
 }
 
 /* Runs one queued command (the switch of BgmThread_Main). */
@@ -206,6 +213,48 @@ static void bgm_run_command(const BgmCommand *c, int *running)
     }
 }
 
+static void bgm_handle_events(void)
+{
+    int played = g_bgmPlayedSeq;
+    int n = g_bgmEventCount;
+    int i;
+
+    if (n == 0) {
+        return;
+    }
+    for (i = 0; i < n && g_bgmEvents[i].seq <= played; i++) {
+        if (g_bgmEvents[i].type == BGM_EVENT_END) {
+            BgmThread_Stop();
+            n = g_bgmEventCount;
+        }
+    }
+    for (i = 0; i < n && g_bgmEvents[i].seq <= played; i++) {
+    }
+    n -= i;
+    g_bgmEventCount = n;
+    if (n != 0) {
+        memmove(&g_bgmEvents[0], &g_bgmEvents[i], n * sizeof(BgmEvent));
+    }
+}
+
+static void bgm_run_queue(int *running)
+{
+    BGM_LOCK();
+    while (g_bgmQueueCount > 0) {
+        int time = g_bgmQueue[0].time;
+        int i;
+
+        for (i = 0; i < g_bgmQueueCount && g_bgmQueue[i].time == time; i++) {
+            bgm_run_command(&g_bgmQueue[i], running);
+        }
+        BgmQueue_Drop(time);
+        if (!*running) {
+            break;
+        }
+    }
+    BGM_UNLOCK();
+}
+
 /*
  * 0x00489650: the BGM thread. Each round: sleep 16 ms when there is nothing
  * to do, handle the decoder events the mixer has reached, run the queued
@@ -239,39 +288,9 @@ void *BgmThread_Main(void *arg)
             Sleep(16);
         }
         g_bgmBackgroundChanged = 0;
-
-        if (g_bgmEventCount > 0) {
-            int played = g_bgmPlayedSeq;
-            int n = g_bgmEventCount;
-            int i;
-
-            for (i = 0; i < n && g_bgmEvents[i].seq <= played; i++) {
-                if (g_bgmEvents[i].type == BGM_EVENT_END) {
-                    BgmThread_Stop();
-                    n = g_bgmEventCount;
-                }
-            }
-            for (i = 0; i < n && g_bgmEvents[i].seq <= played; i++) {
-            }
-            n -= i;
-            g_bgmEventCount = n;
-            if (n != 0) {
-                memmove(&g_bgmEvents[0], &g_bgmEvents[i], n * sizeof(BgmEvent));
-            }
-        }
-
-        BGM_LOCK();
-        if (g_bgmQueueCount > 0) {
-            int time = g_bgmQueue[0].time;
-            int i;
-
-            for (i = 0; i < g_bgmQueueCount && g_bgmQueue[i].time == time; i++) {
-                bgm_run_command(&g_bgmQueue[i], &running);
-            }
-            BgmQueue_Drop(time);
-            more = g_bgmQueueCount > 0;
-        }
-        BGM_UNLOCK();
+        bgm_handle_events();
+        bgm_run_queue(&running);
+        more = g_bgmQueueCount > 0;
         if (!running) {
             break;
         }
@@ -292,6 +311,25 @@ void *BgmThread_Main(void *arg)
     BgmThread_Cleanup();
     return NULL;
 }
+
+#ifdef __EMSCRIPTEN__
+/* Emscripten has no BGM thread: Main_Frame calls this once per frame. */
+void BgmThread_Pump(void)
+{
+    int running;
+
+    if (!g_bgmThreadRunning) {
+        return;
+    }
+    if (g_bgmBackgroundChanged == 0 && g_bgmQueueCount == 0 && g_bgmEventCount == 0) {
+        return;
+    }
+    g_bgmBackgroundChanged = 0;
+    running = g_bgmThreadRunning;
+    bgm_handle_events();
+    bgm_run_queue(&running);
+}
+#endif
 
 /*
  * 0x00489A40: end of the BGM thread: unhooks the mixer callback, drops the
@@ -419,6 +457,10 @@ int BgmQueue_Unload(int time)
  */
 int BgmThread_Shutdown(void)
 {
+#ifdef __EMSCRIPTEN__
+    BgmThread_Cleanup();
+    return 0;
+#else
     void *result = NULL;
     pthread_t thread;
     BgmCommand *c;
@@ -438,6 +480,7 @@ int BgmThread_Shutdown(void)
     g_bgmBackgroundChanged = 1;
     memcpy(&thread, &g_bgmThread, sizeof(thread));
     return pthread_join(thread, &result);
+#endif
 }
 
 /* 0x00489DC0: queues BGM_CMD_MUTE (the second data word is uninitialised, as in the original). */

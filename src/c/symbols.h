@@ -5,8 +5,12 @@
 #define MUGEN_SYMBOLS_H
 
 /* ---- global variables ---- */
+#ifdef __EMSCRIPTEN__
+extern BgmSubsystem g_bgmWebSubsystem;
+#else
 extern BgmSubsystem g_bgmSdlmixSubsystem; /* 0x004f17a0 */
 extern BgmSubsystem g_bgmMpg123Subsystem; /* 0x004f1818 */
+#endif
 extern const ResamplerVtbl g_resamplerVtbl; /* 0x004f1890 */
 extern SpriteEncodeFn g_spriteEncoders[13]; /* 0x004f19e0 */
 extern SpriteDecodeFn g_spriteDecoders[13]; /* 0x004f1a14 */
@@ -176,6 +180,7 @@ extern double g_bgmVolume; /* 0x00503898 */
 extern AudioFormat g_bgmFormat; /* 0x005038a0 */
 extern int g_bgmChunk; /* 0x005038b0 */
 extern int g_bgmBackgroundMode; /* 0x005038b4 */
+extern int g_bgmPreferMemfs;
 extern Resampler * g_bgmResampler; /* 0x005038b8 */
 extern DynArray * g_bgmSubsystems; /* 0x005038bc */
 extern DynArray * g_bgmExtensions; /* 0x005038c0 */
@@ -1697,6 +1702,9 @@ extern ExprValue g_exprStackValue[128]; /* 0x00505500 */
 /* 0x00489c50 */ int __cdecl BgmQueue_Play(int time, const BgmInfo *info);
 /* 0x00489cc0 */ int __cdecl BgmQueue_Unload(int time);
 /* 0x00489d10 */ int __cdecl BgmThread_Shutdown(void);
+#ifdef __EMSCRIPTEN__
+void __cdecl BgmThread_Pump(void);
+#endif
 /* 0x00489dc0 */ int __cdecl Bgm_QueueMute(int muted, int time);
 /* 0x00489df0 */ int __cdecl BgmThread_Load(const BgmInfo *info);
 /* 0x00489f00 */ int __cdecl BgmThread_Play(const BgmInfo *info);
@@ -1778,6 +1786,37 @@ extern ExprValue g_exprStackValue[128]; /* 0x00505500 */
 /* 0x0048c350 */ int __cdecl Sdlmix_SetMute(void *instance, int muted);
 /* 0x0048c3a0 */ int __cdecl Sdlmix_GetMute(void *instance);
 /* 0x0048c3b0 */ int __cdecl Sdlmix_Poll(void *instance);
+#ifdef __EMSCRIPTEN__
+const char *__cdecl WebBgm_Extensions(void);
+int __cdecl WebBgm_Init(const BgmPluginConfig *config, const BgmHostCallbacks *host, BgmSettingFn get_setting);
+void __cdecl WebBgm_Deinit(void);
+void *__cdecl WebBgm_Create(void);
+void __cdecl WebBgm_Destroy(void *instance);
+int __cdecl WebBgm_IsPlaying(void *instance);
+int __cdecl WebBgm_Start(void *instance);
+int __cdecl WebBgm_Stop(void *instance);
+int __cdecl WebBgm_Rewind(void *instance);
+int __cdecl WebBgm_Seek(void *instance, int pos);
+int __cdecl WebBgm_Open(void *instance, const BgmPluginIo *io, BgmInfo *info, BgmOpenResult *out);
+int __cdecl WebBgm_Close(void *instance);
+double __cdecl WebBgm_GetVolume(void *instance);
+int __cdecl WebBgm_SetVolume(void *instance, double volume);
+int __cdecl WebBgm_GetLoopFlag(void *instance);
+int __cdecl WebBgm_SetLoopFlag(void *instance, int loop);
+int __cdecl WebBgm_GetLoopPoints(void *instance, int *start, int *end);
+int __cdecl WebBgm_SetLoopPoints(void *instance, int start, int end);
+int __cdecl WebBgm_Read(void *instance, void *buf, unsigned int size, unsigned int *got, int *event);
+void __cdecl WebBgm_SetEndCallback(void *instance, BgmEndFn fn, void *arg);
+const char *__cdecl WebBgm_StrError(void *instance, int err);
+int __cdecl WebBgm_SetMute(void *instance, int muted);
+int __cdecl WebBgm_GetMute(void *instance);
+int __cdecl WebBgm_StartPaused(void *instance);
+int __cdecl WebBgm_IsPaused(void *instance);
+int __cdecl WebBgm_Pause(void *instance);
+int __cdecl WebBgm_Resume(void *instance);
+int __cdecl WebBgm_Poll(void *instance);
+int __cdecl shutdown(void);
+#endif
 /* 0x0048c3e0 */ GrowBuf *__cdecl GrowBuf_Create(int size);
 /* 0x0048c450 */ void __cdecl GrowBuf_Free(GrowBuf *buf);
 /* 0x0048c480 */ int __cdecl GrowBuf_Resize(GrowBuf *buf, int size);

@@ -7,7 +7,7 @@
     BACK: 27
   };
   function sendKey(code, down) {
-    const M = window.JSMugenModule;
+    const M = window.ModuleReady;
     if (M && typeof M._Keyboard_HandleKey === 'function') {
       M._Keyboard_HandleKey(code, down ? 1 : 0);
     }
