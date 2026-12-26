@@ -2,11 +2,33 @@
 set -eu
 
 usage() {
-  printf 'Usage: %s <game-folder> [output.zip]\n' "$0" >&2
+  printf 'Usage: %s [--clean] <game-folder> [output.zip]\n' "$0" >&2
   printf 'Packs dist/ with the game assets into www.zip (or output.zip).\n' >&2
+  printf '  --clean  exclude readme.txt and unreferenced files (keeps .def files and their references)\n' >&2
 }
 
-if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+CLEAN=0
+TARGET=
+OUT=
+for arg in "$@"; do
+  case "$arg" in
+    --clean) CLEAN=1 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) printf 'packer.sh: unknown option: %s\n' "$arg" >&2; usage; exit 2 ;;
+    *)
+      if [ -z "$TARGET" ]; then
+        TARGET=$arg
+      elif [ -z "$OUT" ]; then
+        OUT=$arg
+      else
+        usage
+        exit 2
+      fi
+      ;;
+  esac
+done
+
+if [ -z "$TARGET" ]; then
   usage
   exit 2
 fi
@@ -14,8 +36,7 @@ fi
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 DIST="$SCRIPT_DIR/dist"
 TOOLS="$SCRIPT_DIR/tools"
-TARGET=$1
-OUT=${2:-"$PWD/www.zip"}
+OUT=${OUT:-"$PWD/www.zip"}
 
 if [ ! -d "$TARGET" ]; then
   printf 'packer.sh: game folder not found: %s\n' "$TARGET" >&2
@@ -68,6 +89,10 @@ fi
 if [ ! -f "$STAGE/assets/data/mugen.cfg" ]; then
   printf 'packer.sh: packed assets are missing data/mugen.cfg\n' >&2
   exit 1
+fi
+
+if [ "$CLEAN" -eq 1 ]; then
+  sh "$TOOLS/prune-assets.sh" "$STAGE/assets"
 fi
 
 cp "$TOOLS/manifest.sh" "$STAGE/manifest.sh"

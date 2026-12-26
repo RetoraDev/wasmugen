@@ -58,6 +58,14 @@ By default this writes `www.zip` in the current directory. To choose a different
 ./packer.sh /path/to/game-folder out/my-game.zip
 ```
 
+To exclude `readme.txt` and unreferenced extra files while keeping all `.def` files and the files they reference, pass `--clean`:
+
+```sh
+./packer.sh --clean /path/to/game-folder
+```
+
+The clean pass parses character, stage, system, and font `.def` files, keeps every `.def`, keeps all of `data/`, and keeps files referenced from `.def` values relative to the `.def` folder, assets root, `data/`, or `font/`. Unreferenced files in character/stage folders (such as readme files or loose extras) are removed from the packed copy only; the source folder is never modified. Files referenced only by engine code or custom Lua/shaders that are not under `data/` and not listed in a `.def` may be removed by `--clean`.
+
 The input folder can be either:
 
 - an **assets tree**, containing `data/mugen.cfg` plus `chars/`, `stages/`, `font/`, `sound/`, etc. (like `src/assets/`)
