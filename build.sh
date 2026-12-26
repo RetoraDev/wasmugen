@@ -54,8 +54,10 @@ emcc $SOURCES \
   -sALLOW_MEMORY_GROWTH=1 \
   -sFORCE_FILESYSTEM=1 \
   -sENVIRONMENT=web \
+  -sMODULARIZE=1 \
+  -sEXPORT_NAME=MugenFactory \
   -sWASM_ASYNC_COMPILATION=1 \
-  -sEXPORTED_RUNTIME_METHODS=FS,ccall \
+  -sEXPORTED_RUNTIME_METHODS=FS,ccall,callMain \
   -sEXPORTED_FUNCTIONS=_main,_Keyboard_HandleKey,_Input_OnPadButton \
   -lz \
   -o dist/mugen.js
