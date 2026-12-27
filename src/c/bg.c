@@ -1455,7 +1455,7 @@ void BgElem_DrawParallaxSoftMasked(Bg *bg, BgElem *e, float scale_x, float scale
     float y_acc = 0.0f;
     const Sprite *target = Bg_SpriteAt(g_renderTarget, g_renderTargetSprite);
     int row = 0;
-    int axis_x, axis_y, y;
+    int axis_x, axis_y, y, step;
     float fy;
     unsigned char *pixels;
     unsigned char *target_pixels;
@@ -1466,6 +1466,7 @@ void BgElem_DrawParallaxSoftMasked(Bg *bg, BgElem *e, float scale_x, float scale
     }
     scale_x = (float)(scale_x * (double)e->scale_x);
     scale_y = (float)(scale_y * (double)e->scale_y);
+    step = Trunc64(1.0 / scale_x * BG_FIXED_ONE);
     axis_x = Ftol((double)spr->x * scale_x);
     fy = (float)(e->y * (double)e->scale_y);
     axis_y = Ftol((double)spr->y * scale_y);
@@ -1515,7 +1516,7 @@ void BgElem_DrawParallaxSoftMasked(Bg *bg, BgElem *e, float scale_x, float scale
                         /* Quirk: a negative length never ends the loop. */
                         if (len >= 0) {
                             int next = x + len;
-                            int iu, step;
+                            int iu;
                             unsigned int acc;
                             float frac;
                             const unsigned char *src;
@@ -1524,7 +1525,6 @@ void BgElem_DrawParallaxSoftMasked(Bg *bg, BgElem *e, float scale_x, float scale
                             }
                             iu = Ftol(u);
                             src = src_row + iu;
-                            step = Trunc64(1.0 / scale_x * BG_FIXED_ONE);
                             frac = (float)(u - (double)iu);
                             acc = (unsigned int)(long long)((double)frac * BG_FIXED_ONE + (double)(unsigned int)step);
                             for (; len != 0; len--) {
@@ -1564,7 +1564,7 @@ void BgElem_DrawParallaxSoft(Bg *bg, BgElem *e, float scale_x, float scale_y)
     float y_acc = 0.0f;
     const Sprite *target = Bg_SpriteAt(g_renderTarget, g_renderTargetSprite);
     int row = 0;
-    int axis_x, axis_y, y;
+    int axis_x, axis_y, y, step;
     float fy;
     unsigned char *pixels;
     unsigned char *target_pixels;
@@ -1575,6 +1575,7 @@ void BgElem_DrawParallaxSoft(Bg *bg, BgElem *e, float scale_x, float scale_y)
     }
     scale_x = (float)(scale_x * (double)e->scale_x);
     scale_y = (float)(scale_y * (double)e->scale_y);
+    step = Trunc64(1.0 / scale_x * BG_FIXED_ONE);
     axis_x = Ftol((double)spr->x * scale_x);
     fy = (float)(e->y * (double)e->scale_y);
     axis_y = Ftol((double)spr->y * scale_y);
@@ -1622,7 +1623,7 @@ void BgElem_DrawParallaxSoft(Bg *bg, BgElem *e, float scale_x, float scale_y)
                 if (x <= x_end) {
                     do {
                         int next = x + len;
-                        int iu, step;
+                        int iu;
                         unsigned int acc;
                         float frac;
                         const unsigned char *src;
@@ -1634,7 +1635,6 @@ void BgElem_DrawParallaxSoft(Bg *bg, BgElem *e, float scale_x, float scale_y)
                         }
                         iu = Ftol(u);
                         src = src_row + iu;
-                        step = Trunc64(1.0 / scale_x * BG_FIXED_ONE);
                         frac = (float)(u - (double)iu);
                         acc = (unsigned int)(long long)((double)frac * BG_FIXED_ONE + (double)(unsigned int)step);
                         for (; len != 0; len--) {

@@ -62,6 +62,7 @@ emcc $SOURCES \
   -sEXPORTED_RUNTIME_METHODS=FS,ccall,callMain \
   -sEXPORTED_FUNCTIONS=_main,_shutdown,_Keyboard_HandleKey,_Input_OnPadButton \
   -sINVOKE_RUN=0 \
+  -msimd128 \
   -lz \
   -o dist/mugen.js
 

@@ -325,6 +325,16 @@ void Gfx_Present(SpriteSet *set, int sprite, float x, float y, float w, float h)
         Gfx_PresentGlScreen(surface);
     } else if (g_renderMode == RENDER_SYSTEM) {
         SDL_Rect dst;
+        if (surface != NULL && g_screenSurface != NULL && (int)x == 0 && (int)y == 0 &&
+            surface->w == g_screenSurface->w && surface->h == g_screenSurface->h &&
+            surface->format->BitsPerPixel == g_screenSurface->format->BitsPerPixel &&
+            surface->format->Rmask == g_screenSurface->format->Rmask &&
+            surface->format->Gmask == g_screenSurface->format->Gmask &&
+            surface->format->Bmask == g_screenSurface->format->Bmask &&
+            surface->format->Amask == g_screenSurface->format->Amask) {
+            Video_PresentSurface(surface);
+            return;
+        }
         dst.x = (Sint16)(int)x;
         dst.y = (Sint16)(int)y;
         dst.w = 0;

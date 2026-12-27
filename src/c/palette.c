@@ -195,13 +195,7 @@ int PalFx_CurIsExternal(void)
 /* Copies the PalFX parameters (everything but the serial). */
 static void PalFx_CopyValues(PalFx *dst, const PalFx *src)
 {
-    int *d = (int *)dst;
-    const int *s = (const int *)src;
-    int i;
-
-    for (i = 0; i < 9; i++) {
-        d[i] = s[i];
-    }
+    memcpy(dst, src, 9 * sizeof(int));
 }
 
 /* 0x00461B80: g_palFx combined with *g_palFxCur, in g_palFxApplied. */

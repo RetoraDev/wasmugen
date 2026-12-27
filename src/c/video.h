@@ -28,5 +28,6 @@ MUGEN_ASSERT_SIZE(Coord, 0x28);
 #define VIDEO_SDL_HWACCEL 0x00000100
 
 void Video_UpdateRect(SDL_Surface *surface, int x, int y, int w, int h);
+void Video_PresentSurface(SDL_Surface *surface);
 
 #endif /* MUGEN_VIDEO_H */

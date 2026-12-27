@@ -164,7 +164,7 @@ static int Video_CreateSdlWindow(int width, int height, Uint32 sdl_flags)
     return 1;
 }
 
-static void Video_PresentSurface(SDL_Surface *surface)
+void Video_PresentSurface(SDL_Surface *surface)
 {
     SDL_Rect dst;
     int out_w, out_h, dst_w, dst_h;

@@ -101,53 +101,62 @@ static const unsigned short *Blend_Palette(const unsigned short *pal, int ncolor
     return buf;
 }
 
-static unsigned int Blend_Sat(unsigned int r, unsigned int g, unsigned int b)
-{
-    if (r > 0xF800) {
-        r = 0xF800;
-    }
-    if (g > 0x7E0) {
-        g = 0x7E0;
-    }
-    if (b > 0x1F) {
-        b = 0x1F;
-    }
-    return r | g | b;
-}
+#define BLEND_CLAMP_RGB(r_, g_, b_) do { \
+    if ((r_) > 0xF800) { (r_) = 0xF800; } \
+    if ((g_) > 0x7E0) { (g_) = 0x7E0; } \
+    if ((b_) > 0x1F) { (b_) = 0x1F; } \
+} while (0)
 
-/* Blends colour c (palette entry, nonzero index) into *d. */
-static void Blend_Put(unsigned short *d, unsigned int c, int op, int alpha_dst)
-{
-    unsigned int dv = *d;
-    unsigned int r;
+#define BLEND_PUT_ADD(dst_, col_) do { \
+    unsigned int dv_ = *(dst_); \
+    unsigned int col2_ = (col_); \
+    unsigned int r_ = (dv_ & 0xF800) + (col2_ & 0xF800); \
+    unsigned int g_ = (dv_ & 0x7E0) + (col2_ & 0x7E0); \
+    unsigned int b_ = (dv_ & 0x1F) + (col2_ & 0x1F); \
+    BLEND_CLAMP_RGB(r_, g_, b_); \
+    *(dst_) = (unsigned short)(r_ | g_ | b_); \
+} while (0)
 
-    switch (op) {
-    case BLEND_OP_ADD:
-        r = Blend_Sat((dv & 0xF800) + (c & 0xF800), (dv & 0x7E0) + (c & 0x7E0), (dv & 0x1F) + (c & 0x1F));
-        break;
-    case BLEND_OP_COPY:
-        r = c;
-        break;
-    case BLEND_OP_HALF:
-        dv = dv >> 1 & 0x7BEF;
-        r = ((dv & 0x7E0) + (c & 0x7E0)) | ((dv & 0x1F) + (c & 0x1F)) | ((dv & 0xF800) + (c & 0xF800));
-        break;
-    case BLEND_OP_SCALE:
-        r = (Blend_Scale565(dv, 0x7E0, alpha_dst) + (c & 0x7E0)) | (Blend_Scale565(dv, 0x1F, alpha_dst) + (c & 0x1F)) |
-            (Blend_Scale565(dv, 0xF800, alpha_dst) + (c & 0xF800));
-        break;
-    case BLEND_OP_HALF_SAT:
-        dv = dv >> 1 & 0x7BEF;
-        r = Blend_Sat((dv & 0xF800) + (c & 0xF800), (dv & 0x7E0) + (c & 0x7E0), (dv & 0x1F) + (c & 0x1F));
-        break;
-    default:
-        r = Blend_Sat(Blend_Scale565(dv, 0xF800, alpha_dst) + (c & 0xF800),
-                      Blend_Scale565(dv, 0x7E0, alpha_dst) + (c & 0x7E0),
-                      Blend_Scale565(dv, 0x1F, alpha_dst) + (c & 0x1F));
-        break;
-    }
-    *d = (unsigned short)r;
-}
+#define BLEND_PUT_COPY(dst_, col_) do { \
+    *(dst_) = (unsigned short)(col_); \
+} while (0)
+
+#define BLEND_PUT_HALF(dst_, col_) do { \
+    unsigned int dv_ = (unsigned int)*(dst_) >> 1 & 0x7BEF; \
+    unsigned int col2_ = (col_); \
+    unsigned int r_ = ((dv_ & 0x7E0) + (col2_ & 0x7E0)) | ((dv_ & 0x1F) + (col2_ & 0x1F)) | \
+                      ((dv_ & 0xF800) + (col2_ & 0xF800)); \
+    *(dst_) = (unsigned short)r_; \
+} while (0)
+
+#define BLEND_PUT_SCALE(dst_, col_, alpha_dst_) do { \
+    unsigned int dv_ = *(dst_); \
+    unsigned int col2_ = (col_); \
+    unsigned int r_ = ((((dv_ & 0x7E0) * (unsigned int)(alpha_dst_) >> 8 & 0x7E0) + (col2_ & 0x7E0)) | \
+                       (((dv_ & 0x1F) * (unsigned int)(alpha_dst_) >> 8 & 0x1F) + (col2_ & 0x1F)) | \
+                       (((dv_ & 0xF800) * (unsigned int)(alpha_dst_) >> 8 & 0xF800) + (col2_ & 0xF800))); \
+    *(dst_) = (unsigned short)r_; \
+} while (0)
+
+#define BLEND_PUT_HALF_SAT(dst_, col_) do { \
+    unsigned int dv_ = (unsigned int)*(dst_) >> 1 & 0x7BEF; \
+    unsigned int col2_ = (col_); \
+    unsigned int r_ = (dv_ & 0xF800) + (col2_ & 0xF800); \
+    unsigned int g_ = (dv_ & 0x7E0) + (col2_ & 0x7E0); \
+    unsigned int b_ = (dv_ & 0x1F) + (col2_ & 0x1F); \
+    BLEND_CLAMP_RGB(r_, g_, b_); \
+    *(dst_) = (unsigned short)(r_ | g_ | b_); \
+} while (0)
+
+#define BLEND_PUT_SCALE_SAT(dst_, col_, alpha_dst_) do { \
+    unsigned int dv_ = *(dst_); \
+    unsigned int col2_ = (col_); \
+    unsigned int r_ = ((dv_ & 0xF800) * (unsigned int)(alpha_dst_) >> 8 & 0xF800) + (col2_ & 0xF800); \
+    unsigned int g_ = ((dv_ & 0x7E0) * (unsigned int)(alpha_dst_) >> 8 & 0x7E0) + (col2_ & 0x7E0); \
+    unsigned int b_ = ((dv_ & 0x1F) * (unsigned int)(alpha_dst_) >> 8 & 0x1F) + (col2_ & 0x1F); \
+    BLEND_CLAMP_RGB(r_, g_, b_); \
+    *(dst_) = (unsigned short)(r_ | g_ | b_); \
+} while (0)
 
 /*
  * The colours a drawer uses and the pixel operation: the converted palette
@@ -241,13 +250,67 @@ static void Blend_Blit(SpriteSet *set, int sprite, int x, int y, int flip, int o
         int n;
 
         s += (flip & BLEND_FLIP_H) ? w - 1 - sx : sx;
-        for (n = ncols; n != 0; n--) {
-            unsigned int c = *s;
-            if (c != 0) {
-                Blend_Put(d, pal[c], op, alpha_dst);
+        switch (op) {
+        case BLEND_OP_ADD:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    BLEND_PUT_ADD(d, pal[c]);
+                }
+                d++;
+                s += step;
             }
-            d++;
-            s += step;
+            break;
+        case BLEND_OP_COPY:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    BLEND_PUT_COPY(d, pal[c]);
+                }
+                d++;
+                s += step;
+            }
+            break;
+        case BLEND_OP_HALF:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    BLEND_PUT_HALF(d, pal[c]);
+                }
+                d++;
+                s += step;
+            }
+            break;
+        case BLEND_OP_SCALE:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    BLEND_PUT_SCALE(d, pal[c], alpha_dst);
+                }
+                d++;
+                s += step;
+            }
+            break;
+        case BLEND_OP_HALF_SAT:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    BLEND_PUT_HALF_SAT(d, pal[c]);
+                }
+                d++;
+                s += step;
+            }
+            break;
+        default:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    BLEND_PUT_SCALE_SAT(d, pal[c], alpha_dst);
+                }
+                d++;
+                s += step;
+            }
+            break;
         }
     }
 }
@@ -490,6 +553,8 @@ static void Blend_Scale(SpriteSet *set, int sprite, float x, float y, float sw, 
     dst = Sprite_GetPixels(g_renderTarget, g_renderTargetSprite);
     pal = Blend_Colors(set, spr, &op, alpha_src, alpha_dst, buf);
     for (iy = iy0; nrows > 0; nrows--, iy++) {
+        int hflip = (flip & BLEND_FLIP_H) != 0;
+        int sstep = hflip ? -1 : 1;
         const unsigned char *s;
         unsigned short *d = (unsigned short *)(dst + tspr->rows[iy] + ix0 * 2);
         int u = u0;
@@ -500,24 +565,80 @@ static void Blend_Scale(SpriteSet *set, int sprite, float x, float y, float sw, 
             row = h - row - 1;
         }
         s = src + spr->rows[row];
-        if (flip & BLEND_FLIP_H) {
-            s += w - sx_int - 1;
-        } else {
-            s += sx_int;
-        }
-        for (n = ncols; n != 0; n--) {
-            unsigned int c = *s;
-            if (c != 0) {
-                Blend_Put(d, pal[c], op, alpha_dst);
+        s += hflip ? w - sx_int - 1 : sx_int;
+        switch (op) {
+        case BLEND_OP_ADD:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    BLEND_PUT_ADD(d, pal[c]);
+                }
+                d++;
+                u += du;
+                s += sstep * (u >> 16);
+                u &= 0xFFFF;
             }
-            d++;
-            u += du;
-            if (flip & BLEND_FLIP_H) {
-                s -= u >> 16;
-            } else {
-                s += u >> 16;
+            break;
+        case BLEND_OP_COPY:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    BLEND_PUT_COPY(d, pal[c]);
+                }
+                d++;
+                u += du;
+                s += sstep * (u >> 16);
+                u &= 0xFFFF;
             }
-            u &= 0xFFFF;
+            break;
+        case BLEND_OP_HALF:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    BLEND_PUT_HALF(d, pal[c]);
+                }
+                d++;
+                u += du;
+                s += sstep * (u >> 16);
+                u &= 0xFFFF;
+            }
+            break;
+        case BLEND_OP_SCALE:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    BLEND_PUT_SCALE(d, pal[c], alpha_dst);
+                }
+                d++;
+                u += du;
+                s += sstep * (u >> 16);
+                u &= 0xFFFF;
+            }
+            break;
+        case BLEND_OP_HALF_SAT:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    BLEND_PUT_HALF_SAT(d, pal[c]);
+                }
+                d++;
+                u += du;
+                s += sstep * (u >> 16);
+                u &= 0xFFFF;
+            }
+            break;
+        default:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    BLEND_PUT_SCALE_SAT(d, pal[c], alpha_dst);
+                }
+                d++;
+                u += du;
+                s += sstep * (u >> 16);
+                u &= 0xFFFF;
+            }
+            break;
         }
         v0 += dv;
     }
@@ -843,14 +964,73 @@ static void Blend_Rotate(SpriteSet *set, int sprite, float x, float y, float ang
                 }
             }
         }
-        for (n = xb - xa + 1; n > 0; n--) {
-            unsigned int col = src[srows[v >> 16] + (u >> 16)];
-            if (col != 0) {
-                Blend_Put(d, pal[col], op, alpha_dst);
+        switch (op) {
+        case BLEND_OP_ADD:
+            for (n = xb - xa + 1; n > 0; n--) {
+                unsigned int col = src[srows[v >> 16] + (u >> 16)];
+                if (col != 0) {
+                    BLEND_PUT_ADD(d, pal[col]);
+                }
+                u += dux;
+                d += step;
+                v += dvx;
             }
-            u += dux;
-            d += step;
-            v += dvx;
+            break;
+        case BLEND_OP_COPY:
+            for (n = xb - xa + 1; n > 0; n--) {
+                unsigned int col = src[srows[v >> 16] + (u >> 16)];
+                if (col != 0) {
+                    BLEND_PUT_COPY(d, pal[col]);
+                }
+                u += dux;
+                d += step;
+                v += dvx;
+            }
+            break;
+        case BLEND_OP_HALF:
+            for (n = xb - xa + 1; n > 0; n--) {
+                unsigned int col = src[srows[v >> 16] + (u >> 16)];
+                if (col != 0) {
+                    BLEND_PUT_HALF(d, pal[col]);
+                }
+                u += dux;
+                d += step;
+                v += dvx;
+            }
+            break;
+        case BLEND_OP_SCALE:
+            for (n = xb - xa + 1; n > 0; n--) {
+                unsigned int col = src[srows[v >> 16] + (u >> 16)];
+                if (col != 0) {
+                    BLEND_PUT_SCALE(d, pal[col], alpha_dst);
+                }
+                u += dux;
+                d += step;
+                v += dvx;
+            }
+            break;
+        case BLEND_OP_HALF_SAT:
+            for (n = xb - xa + 1; n > 0; n--) {
+                unsigned int col = src[srows[v >> 16] + (u >> 16)];
+                if (col != 0) {
+                    BLEND_PUT_HALF_SAT(d, pal[col]);
+                }
+                u += dux;
+                d += step;
+                v += dvx;
+            }
+            break;
+        default:
+            for (n = xb - xa + 1; n > 0; n--) {
+                unsigned int col = src[srows[v >> 16] + (u >> 16)];
+                if (col != 0) {
+                    BLEND_PUT_SCALE_SAT(d, pal[col], alpha_dst);
+                }
+                u += dux;
+                d += step;
+                v += dvx;
+            }
+            break;
         }
         if (row < y0r) {
             xl -= e01;

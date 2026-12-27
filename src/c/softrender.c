@@ -60,29 +60,17 @@ static int Soft_MulAdd(int a, int b, int c)
 #define SOFT_FLIP_H     1
 #define SOFT_FLIP_V     2
 
-/* Writes palette entry index (already known nonzero for the masked ops) to d. */
-static void Soft_Put(unsigned short *d, unsigned int index, const unsigned short *pal, int op)
-{
-    if (op == SOFT_OP_SUB) {
-        int c = (short)pal[index];
-        unsigned int dv = *d;
-        int r = (int)(dv & 0xF800) - (c & 0xF800);
-        int g = (int)(dv & 0x07E0) - (c & 0x07E0);
-        int b = (int)(dv & 0x001F) - (c & 0x001F);
-        if (r < 0) {
-            r = 0;
-        }
-        if (g < 0) {
-            g = 0;
-        }
-        if (b < 0) {
-            b = 0;
-        }
-        *d = (unsigned short)(r | g | b);
-    } else {
-        *d = pal[index];
-    }
-}
+#define SOFT_PUT_SUB(dst_, col_) do { \
+    int cc_ = (short)(col_); \
+    unsigned int dv_ = *(dst_); \
+    int r_ = (int)(dv_ & 0xF800) - (cc_ & 0xF800); \
+    int g_ = (int)(dv_ & 0x07E0) - (cc_ & 0x07E0); \
+    int b_ = (int)(dv_ & 0x001F) - (cc_ & 0x001F); \
+    if (r_ < 0) { r_ = 0; } \
+    if (g_ < 0) { g_ = 0; } \
+    if (b_ < 0) { b_ = 0; } \
+    *(dst_) = (unsigned short)(r_ | g_ | b_); \
+} while (0)
 
 /* ---- unscaled drawing ---- */
 
@@ -152,20 +140,63 @@ static void Soft_Blit(SpriteSet *set, int sprite, int x, int y, int flip, int op
     dst = Sprite_GetPixels(g_renderTarget, g_renderTargetSprite);
     pal = SpriteSet_GetPaletteConverted(set, spr->pal_index)->rgb565;
     for (r = 0; r < nrows; r++) {
+        int hflip = (flip & SOFT_FLIP_H) != 0;
         int row = (flip & SOFT_FLIP_V) ? h - sy - 1 - r : sy + r;
         const unsigned char *s = src + spr->rows[row];
         unsigned short *d = (unsigned short *)(dst + tspr->rows[y0 + r] + x0 * 2);
-        int step = (flip & SOFT_FLIP_H) ? -1 : 1;
         int n;
 
-        s += (flip & SOFT_FLIP_H) ? w - 1 - sx : sx;
-        for (n = ncols; n != 0; n--) {
-            unsigned int c = *s;
-            if (c != 0 || op == SOFT_OP_OPAQUE) {
-                Soft_Put(d, c, pal, op);
+        s += hflip ? w - 1 - sx : sx;
+        switch (op) {
+        case SOFT_OP_OPAQUE:
+            if (hflip) {
+                for (n = ncols; n != 0; n--) {
+                    *d++ = pal[*s--];
+                }
+            } else {
+                for (n = ncols; n != 0; n--) {
+                    *d++ = pal[*s++];
+                }
             }
-            d++;
-            s += step;
+            break;
+        case SOFT_OP_MASKED:
+            if (hflip) {
+                for (n = ncols; n != 0; n--) {
+                    unsigned int c = *s--;
+                    if (c != 0) {
+                        *d = pal[c];
+                    }
+                    d++;
+                }
+            } else {
+                for (n = ncols; n != 0; n--) {
+                    unsigned int c = *s++;
+                    if (c != 0) {
+                        *d = pal[c];
+                    }
+                    d++;
+                }
+            }
+            break;
+        default:
+            if (hflip) {
+                for (n = ncols; n != 0; n--) {
+                    unsigned int c = *s--;
+                    if (c != 0) {
+                        SOFT_PUT_SUB(d, pal[c]);
+                    }
+                    d++;
+                }
+            } else {
+                for (n = ncols; n != 0; n--) {
+                    unsigned int c = *s++;
+                    if (c != 0) {
+                        SOFT_PUT_SUB(d, pal[c]);
+                    }
+                    d++;
+                }
+            }
+            break;
         }
     }
 }
@@ -399,6 +430,8 @@ static void Soft_Scale(SpriteSet *set, int sprite, float x, float y, float sw, f
     dst = Sprite_GetPixels(g_renderTarget, g_renderTargetSprite);
     pal = SpriteSet_GetPaletteConverted(set, spr->pal_index)->rgb565;
     for (iy = iy0; nrows > 0; nrows--, iy++) {
+        int hflip = (flip & SOFT_FLIP_H) != 0;
+        int sstep = hflip ? -1 : 1;
         const unsigned char *s;
         unsigned short *d = (unsigned short *)(dst + tspr->rows[iy] + ix0 * 2);
         int u = u0;
@@ -412,24 +445,42 @@ static void Soft_Scale(SpriteSet *set, int sprite, float x, float y, float sw, f
             row = h - row - 1;
         }
         s = src + spr->rows[row];
-        if (flip & SOFT_FLIP_H) {
-            s += w - sx_int - 1;
-        } else {
-            s += sx_int;
-        }
-        for (n = ncols; n != 0; n--) {
-            unsigned int c = *s;
-            if (c != 0 || op == SOFT_OP_OPAQUE) {
-                Soft_Put(d, c, pal, op);
+        s += hflip ? w - sx_int - 1 : sx_int;
+        switch (op) {
+        case SOFT_OP_OPAQUE:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                *d = pal[c];
+                d++;
+                u += du;
+                s += sstep * (u >> 16);
+                u &= 0xFFFF;
             }
-            d++;
-            u += du;
-            if (flip & SOFT_FLIP_H) {
-                s -= u >> 16;
-            } else {
-                s += u >> 16;
+            break;
+        case SOFT_OP_MASKED:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    *d = pal[c];
+                }
+                d++;
+                u += du;
+                s += sstep * (u >> 16);
+                u &= 0xFFFF;
             }
-            u &= 0xFFFF;
+            break;
+        default:
+            for (n = ncols; n != 0; n--) {
+                unsigned int c = *s;
+                if (c != 0) {
+                    SOFT_PUT_SUB(d, pal[c]);
+                }
+                d++;
+                u += du;
+                s += sstep * (u >> 16);
+                u &= 0xFFFF;
+            }
+            break;
         }
         v0 += dv;
     }
@@ -745,14 +796,29 @@ static void Soft_Rotate(SpriteSet *set, int sprite, float x, float y, float angl
                 }
             }
         }
-        for (n = xb - xa + 1; n > 0; n--) {
-            unsigned int col = src[srows[v >> 16] + (u >> 16)];
-            if (col != 0) {
-                Soft_Put(d, col, pal, op);
+        switch (op) {
+        case SOFT_OP_MASKED:
+            for (n = xb - xa + 1; n > 0; n--) {
+                unsigned int col = src[srows[v >> 16] + (u >> 16)];
+                if (col != 0) {
+                    *d = pal[col];
+                }
+                u += dux;
+                d += step;
+                v += dvx;
             }
-            u += dux;
-            d += step;
-            v += dvx;
+            break;
+        default:
+            for (n = xb - xa + 1; n > 0; n--) {
+                unsigned int col = src[srows[v >> 16] + (u >> 16)];
+                if (col != 0) {
+                    SOFT_PUT_SUB(d, pal[col]);
+                }
+                u += dux;
+                d += step;
+                v += dvx;
+            }
+            break;
         }
         if (row < y0r) {
             xl -= e01;

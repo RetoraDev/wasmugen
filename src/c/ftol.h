@@ -10,7 +10,13 @@
  * build's CRT makes the same choice; the range check keeps the result
  * independent of the compiler.
  */
-static __inline int Ftol(double x)
+#if defined(__GNUC__) || defined(__clang__)
+#define MUGEN_FTOL_INLINE static __inline __attribute__((always_inline))
+#else
+#define MUGEN_FTOL_INLINE static __inline
+#endif
+
+MUGEN_FTOL_INLINE int Ftol(double x)
 {
     if (!(x > -2147483649.0 && x < 2147483648.0)) {
         return (int)0x80000000u;
@@ -23,7 +29,7 @@ static __inline int Ftol(double x)
  * parallax and the sound resampler): a truncating 64-bit fistp of which only
  * the low 32 bits are kept.
  */
-static __inline int Trunc64(double x)
+MUGEN_FTOL_INLINE int Trunc64(double x)
 {
     return (int)(long long)x;
 }
