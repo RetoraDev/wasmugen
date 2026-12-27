@@ -296,6 +296,23 @@ void Gfx_Present(SpriteSet *set, int sprite, float x, float y, float w, float h)
         int target_sprite = g_renderTargetSprite;
         g_gfxPrePresent(set, sprite);
         Gfx_SetRenderTarget(target, target_sprite);
+    } else if (g_game != NULL && g_game->show_fps != 0 && g_game->font_small != NULL) {
+        SpriteSet *target = g_renderTarget;
+        int target_sprite = g_renderTargetSprite;
+        PalFx saved = g_palFx;
+        g_palFx.color = 0x100;
+        g_palFx.add[0] = 0;
+        g_palFx.add[1] = 0;
+        g_palFx.add[2] = 0;
+        g_palFx.mul[0] = 0x100;
+        g_palFx.mul[1] = 0x100;
+        g_palFx.mul[2] = 0x100;
+        g_palFx.unused_1c = 0;
+        g_palFx.invertall = 0;
+        Gfx_SetRenderTarget(set, sprite);
+        Game_DrawFps();
+        g_palFx = saved;
+        Gfx_SetRenderTarget(target, target_sprite);
     }
     if (g_renderMode != RENDER_MODE_GL && g_renderMode != RENDER_MODE_GL_ALT) {
         const Sprite *spr = Gfx_SpriteAt(set, sprite);

@@ -141,9 +141,13 @@ static int Video_CreateSdlWindow(int width, int height, Uint32 sdl_flags)
     if (g_sdlWindow == NULL) {
         return 0;
     }
-    g_sdlRenderer = SDL_CreateRenderer(g_sdlWindow, -1,
-                                       SDL_RENDERER_ACCELERATED |
-                                       SDL_RENDERER_PRESENTVSYNC);
+    {
+        Uint32 flags = SDL_RENDERER_ACCELERATED;
+#ifndef __EMSCRIPTEN__
+        flags |= SDL_RENDERER_PRESENTVSYNC;
+#endif
+        g_sdlRenderer = SDL_CreateRenderer(g_sdlWindow, -1, flags);
+    }
     if (g_sdlRenderer == NULL) {
         g_sdlRenderer = SDL_CreateRenderer(g_sdlWindow, -1, 0);
     }

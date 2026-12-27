@@ -10,6 +10,45 @@
  */
 #include "mugen.h"
 
+/*
+ * Software palette conversion cache: rendering calls Pal_Convert for every
+ * sprite draw, but a palette only changes when its data is reloaded or the
+ * applied PalFX changes. Entries are keyed by the palette address, its data
+ * pointer/count and the applied PalFX values; Pal_Init and Pal_Free invalidate
+ * the slot for a reused palette address.
+ */
+#define PAL_CONVERT_CACHE_SIZE 1024
+
+typedef struct PalConvertCacheEntry {
+    const Palette *pal;
+    const void *data;
+    int count;
+    int color;
+    int add[3];
+    int mul[3];
+    int invertall;
+} PalConvertCacheEntry;
+
+static PalConvertCacheEntry g_palConvertCache[PAL_CONVERT_CACHE_SIZE];
+
+static unsigned int pal_convert_cache_slot(const Palette *pal)
+{
+    size_t p = (size_t)pal;
+    unsigned int h = (unsigned int)p ^ (unsigned int)(p >> 4);
+
+    h ^= h >> 10;
+    return h & (PAL_CONVERT_CACHE_SIZE - 1);
+}
+
+static void pal_convert_cache_invalidate(const Palette *pal)
+{
+    PalConvertCacheEntry *e = &g_palConvertCache[pal_convert_cache_slot(pal)];
+
+    if (e->pal == pal) {
+        e->pal = NULL;
+    }
+}
+
 /* Packs clamped 8-bit components as RGB565, exactly as the original. */
 static unsigned short pal_pack565(int r, int g, int b)
 {
@@ -40,6 +79,7 @@ int Pal_Init(Palette *pal, int count, void *colors, int flags)
         gl = 1;
     }
     take = (unsigned int)flags >> 1 & 1;
+    pal_convert_cache_invalidate(pal);
     memset(pal, 0, sizeof(Palette));
     pal->count = count;
     if (colors == NULL || count == 0) {
@@ -105,6 +145,7 @@ void Pal_Free(Palette *pal)
             free(pal->data);
         }
     }
+    pal_convert_cache_invalidate(pal);
     pal->owns = 0;
     pal->data = NULL;
 }
@@ -177,11 +218,33 @@ PalFx *PalFx_GetApplied(void)
 /* 0x00461BC0: refreshes the RGB565 colours of a software palette with the applied PalFX. */
 void Pal_Convert(Palette *pal)
 {
+    PalFx *fx;
+    PalConvertCacheEntry *e;
+
     if (pal->is_texture != 0) {
         return;
     }
-    PalFx_GetApplied();
-    PalFx_ToRGB565(&g_palFxApplied, pal->count - 1, pal->is_texture == 0 ? pal->data : NULL, pal->rgb565);
+    fx = PalFx_GetApplied();
+    e = &g_palConvertCache[pal_convert_cache_slot(pal)];
+    if (e->pal == pal && e->data == pal->data && e->count == pal->count && e->color == fx->color &&
+        e->add[0] == fx->add[0] && e->add[1] == fx->add[1] && e->add[2] == fx->add[2] &&
+        e->mul[0] == fx->mul[0] && e->mul[1] == fx->mul[1] && e->mul[2] == fx->mul[2] &&
+        e->invertall == fx->invertall) {
+        g_palConvertCount++;
+        return;
+    }
+    PalFx_ToRGB565(fx, pal->count - 1, pal->is_texture == 0 ? pal->data : NULL, pal->rgb565);
+    e->pal = pal;
+    e->data = pal->data;
+    e->count = pal->count;
+    e->color = fx->color;
+    e->add[0] = fx->add[0];
+    e->add[1] = fx->add[1];
+    e->add[2] = fx->add[2];
+    e->mul[0] = fx->mul[0];
+    e->mul[1] = fx->mul[1];
+    e->mul[2] = fx->mul[2];
+    e->invertall = fx->invertall;
     g_palConvertCount++;
 }
 

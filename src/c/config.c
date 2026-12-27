@@ -214,6 +214,8 @@ int Config_Load(void)
             strncpy(g_game->start_stage, value, sizeof(g_game->start_stage));
         }
         Ini_GetInt(ini, "HideDevelopmentBuildBanner", &g_game->hide_dev_banner);
+        Ini_GetInt(ini, "Show fps", &g_game->show_fps);
+        Ini_GetInt(ini, "ShowFPS", &g_game->show_fps);
     }
 
     /* [Video] */
