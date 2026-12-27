@@ -111,7 +111,7 @@ int Bgm_RegisterSubsystem(const BgmSubsystem *sub)
     }
     version = sub->version();
     if (version < BGM_MIN_VERSION) {
-        MatchLog_Printf(3, "Subsystem version %u.%u.%u.%u is too old for this version of M.U.G.E.N\n", version >> 24,
+        MatchLog_Printf(3, "Subsystem version %u.%u.%u.%u is too old for this version of WASMUGEN\n", version >> 24,
                         (version >> 16) & 0xFF, (version >> 8) & 0xFF, version & 0xFF);
         return 0;
     }

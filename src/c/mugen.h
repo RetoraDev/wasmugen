@@ -14,14 +14,13 @@
 #include "crt.h"
 #include "ftol.h"
 
-/* Version reported by the original build. */
+/* Version reported by the build. */
 #define MUGEN_VERSION_MAJOR 1
-#define MUGEN_VERSION_MINOR 1
+#define MUGEN_VERSION_MINOR 0
 #define MUGEN_VERSION_PATCH 0
-#define MUGEN_VERSION_TAG   "Beta 1 P1"
-#define MUGEN_BUILD_YEAR    2013
-#define MUGEN_BUILD_MONTH   8
-#define MUGEN_BUILD_DAY     11
+#define MUGEN_BUILD_YEAR    2026
+#define MUGEN_BUILD_MONTH   12
+#define MUGEN_BUILD_DAY     27
 
 /* Checks that a decompiled struct matches the layout of the original. */
 #define MUGEN_ASSERT_SIZE(type, size) \

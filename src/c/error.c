@@ -128,7 +128,7 @@ void Error_Exit(void)
         _chdir(g_game->game_dir);
     }
     text[sizeof(text) - 1] = '\0';
-    Error_ShowDialog(text, "M.U.G.E.N Error");
+    Error_ShowDialog(text, "WASMUGEN Error");
     Log_Printf("\n%s", text);
     Log_Printf("Exit with an error.\n");
     if (g_log != NULL) {

@@ -37,9 +37,9 @@ int Log_Init(void)
     }
     Log_SetMirror(mirror);
     Log_Printf("---------------------------------------------------\n"
-               "M.U.G.E.N ver %i.%i.%i %s (%i.%02i.%02i) status log\n"
+               "WASMUGEN ver %i.%i.%i (%i.%02i.%02i) status log\n"
                "---------------------------------------------------\n",
-               MUGEN_VERSION_MAJOR, MUGEN_VERSION_MINOR, MUGEN_VERSION_PATCH, MUGEN_VERSION_TAG,
+               MUGEN_VERSION_MAJOR, MUGEN_VERSION_MINOR, MUGEN_VERSION_PATCH,
                MUGEN_BUILD_YEAR, MUGEN_BUILD_MONTH, MUGEN_BUILD_DAY);
     return 1;
 }

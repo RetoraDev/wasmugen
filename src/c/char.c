@@ -562,9 +562,9 @@ static void Char_ReportError(const char *file, Ini *ini, int debug)
 static void Char_ReportVersion(const CharData *c)
 {
     if (c->mugenversion < g_game->compat_version[0]) {
-        Error_Printf("Character mugenversion is older than this version of M.U.G.E.N.\n");
+        Error_Printf("Character mugenversion is older than this version of WASMUGEN.\n");
     } else if (c->mugenversion > g_game->compat_version[0]) {
-        Error_Printf("Character mugenversion is newer than this version of M.U.G.E.N.\n");
+        Error_Printf("Character mugenversion is newer than this version of WASMUGEN.\n");
     }
 }
 

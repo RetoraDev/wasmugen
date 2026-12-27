@@ -33,11 +33,11 @@ void CmdLine_Help(void)
 {
     char text[0x4000];
 
-    sprintf(text, "M.U.G.E.N ver %i.%i%i (%i.%02i.%02i)\n(c)%i Elecbyte\n\n",
+    sprintf(text, "WASMUGEN ver %i.%i.%i (%i.%02i.%02i)\n(c) WASMUGEN %i\n\n",
             MUGEN_VERSION_MAJOR, MUGEN_VERSION_MINOR, MUGEN_VERSION_PATCH,
             MUGEN_BUILD_YEAR, MUGEN_BUILD_MONTH, MUGEN_BUILD_DAY, MUGEN_BUILD_YEAR);
     strcat(text, cmdline_usage);
-    Error_ShowDialog(text, "M.U.G.E.N Command line options");
+    Error_ShowDialog(text, "WASMUGEN Command line options");
     exit(0);
 }
 

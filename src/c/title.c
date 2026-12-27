@@ -204,7 +204,6 @@ int Title_Init(ScreenLoop *screen, TitleState *st)
     SelectInfo *info;
     int count = 0;
     int i, s, k;
-    size_t len;
 
     memset(st, 0, sizeof(*st));
     st->chosen = 0;
@@ -263,19 +262,15 @@ int Title_Init(ScreenLoop *screen, TitleState *st)
     }
 
     memset(&st->box_w, 0, sizeof(*st) - offsetof(TitleState, box_w));
-    st->text[0] = '\0';
-    strncat(st->text, "This game is powered by M.U.G.E.N version ", sizeof(st->text) - 1);
-    len = strlen(st->text);
-    _snprintf(st->text + len, sizeof(st->text) - len, "%i.%i.%i %s (%i.%02i.%02i) ", MUGEN_VERSION_MAJOR,
-              MUGEN_VERSION_MINOR, MUGEN_VERSION_PATCH, MUGEN_VERSION_TAG, MUGEN_BUILD_YEAR, MUGEN_BUILD_MONTH,
-              MUGEN_BUILD_DAY);
-    len = strlen(st->text);
-    if (sizeof(st->text) - len > 1) {
-        strncat(st->text,
-                " (c) Elecbyte 1999-2013\n\nThis version of M.U.G.E.N is a development build, but free for "
-                "non-commercial use only.\nPlease read the license in readme.txt before using this software.\n",
-                sizeof(st->text) - 1 - len);
-    }
+    _snprintf(st->text, sizeof(st->text),
+              "Welcome to WASMUGEN!\n\n"
+              "This is WASMUGEN, a web port of M.U.G.E.N (mugen-unleashed 1.1b1) built with "
+              "Emscripten and SDL2. It brings the classic fighting engine to your browser, "
+              "quirks and all.\n\n"
+              "The name is a little word game: WASM + MUGEN, with a nostalgic nod to "
+              "\"was MUGEN\" - a tribute to the legendary engine from before the 2000s.\n\n"
+              "M.U.G.E.N and the bundled character and stage assets belong to Elecbyte and "
+              "their original authors. Please check their licenses before sharing a packed game.\n");
     st->box_x = st->box_x_hidden = st->box_x_shown = (g_targetWidth - 600) / 2;
     st->box_y = st->box_y_target = st->box_y_hidden = -405;
     st->box_y_shown = (g_targetHeight - 400) / 2;
@@ -597,10 +592,10 @@ int Title_Draw(ScreenLoop *screen, TitleState *st)
                       0xC0);
         return 1;
     }
-    Font_Printf(g_game->font_small, 2, y_bar, FONT_ALIGN_LEFT, 0, 0xC0, 0xC0, 0xC0, "M.U.G.E.N %i.%i.%i %s",
-                MUGEN_VERSION_MAJOR, MUGEN_VERSION_MINOR, MUGEN_VERSION_PATCH, MUGEN_VERSION_TAG);
-    Font_DrawText("(c) Elecbyte 1999-2013", g_game->font_small, g_targetWidth - 3, y_bar, FONT_ALIGN_RIGHT, 0, 0xC0,
-                  0xC0, 0xC0);
+    Font_Printf(g_game->font_small, 2, y_bar, FONT_ALIGN_LEFT, 0, 0xC0, 0xC0, 0xC0, "WASMUGEN %i.%i.%i",
+                MUGEN_VERSION_MAJOR, MUGEN_VERSION_MINOR, MUGEN_VERSION_PATCH);
+    Font_Printf(g_game->font_small, g_targetWidth - 3, y_bar, FONT_ALIGN_RIGHT, 0, 0xC0, 0xC0, 0xC0,
+                "(c) WASMUGEN %i", MUGEN_BUILD_YEAR);
     Font_DrawText("Press F1 for info", g_game->font_small, g_targetWidth / 2 - 1,
                   (int)(st->box_progress * 18.0 + y_bar), FONT_ALIGN_CENTER, 0, 0xC0, 0xC0, 0xC0);
     Font_DrawText("Press F1 to continue", g_game->font_small, g_targetWidth / 2 - 1,
@@ -2349,20 +2344,24 @@ void EscapePause_Draw(void)
     GameVars *g = g_game;
     Font *font = g->font_medium;
     int cx = g_targetWidth / 2;
-    int box_w = 140;
-    int box_h = 72;
-    int left, right, top, bottom, count, i, y;
+    int top = 30;
+    int count = EscapePause_ItemCount();
+    int rows = g_escapePauseConfirm ? 1 : count;
+    int content_w = Font_TextWidth(g_escapePauseConfirm ? "Quit to main menu?" : "Pause Menu", font);
+    int panel_w, left, right, bottom, i, y;
 
-    if (box_w > g_targetWidth - 8) {
-        box_w = g_targetWidth - 8;
+    if (!g_escapePauseConfirm) {
+        for (i = 0; i < count; i++) {
+            int w = Font_TextWidth(item_names[EscapePause_Item(i)], font);
+            if (w > content_w) {
+                content_w = w;
+            }
+        }
     }
-    left = cx - box_w / 2;
-    right = cx + box_w / 2;
-    top = (g_targetHeight - box_h) / 2;
-    if (top < 8) {
-        top = 8;
-    }
-    bottom = top + box_h;
+    panel_w = content_w + 40;
+    left = cx - panel_w / 2;
+    right = left + panel_w;
+    bottom = top + 30 + (rows - 1) * 20 + 10;
     Title_DrawPanel(left, top, right, bottom);
     if (g_escapePauseConfirm) {
         const char *question = "Quit to main menu?";
@@ -2370,26 +2369,25 @@ void EscapePause_Draw(void)
         const char *no = "No";
         int yes_x = cx - 26;
         int no_x = cx + 26;
-        int row_y = top + 38;
+        int row_y = top + 30;
         int yr = g_escapePauseConfirmYes ? 0x100 : 0x80;
         int nr = g_escapePauseConfirmYes ? 0x80 : 0x100;
 
-        Font_DrawText(question, font, cx, top + 13, FONT_ALIGN_CENTER, 0, 0, 0, 0);
-        Font_DrawText(question, font, cx - 1, top + 12, FONT_ALIGN_CENTER, 0, 0x100, 0x100, 0x100);
+        Font_DrawText(question, font, cx, top + 11, FONT_ALIGN_CENTER, 0, 0, 0, 0);
+        Font_DrawText(question, font, cx - 1, top + 10, FONT_ALIGN_CENTER, 0, 0x100, 0x100, 0x100);
         KeyConfig_Text(yes, font, (float)(yes_x + 1), (float)(row_y + 1), FONT_ALIGN_CENTER, 0, 0, 0);
         Font_DrawText(yes, font, yes_x, row_y, FONT_ALIGN_CENTER, 0, yr, yr, yr);
         KeyConfig_Text(no, font, (float)(no_x + 1), (float)(row_y + 1), FONT_ALIGN_CENTER, 0, 0, 0);
         Font_DrawText(no, font, no_x, row_y, FONT_ALIGN_CENTER, 0, nr, nr, nr);
         return;
     }
-    Font_DrawText("Pause Menu", font, cx, top + 9, FONT_ALIGN_CENTER, 0, 0, 0, 0);
-    Font_DrawText("Pause Menu", font, cx - 1, top + 8, FONT_ALIGN_CENTER, 0, 0x100, 0x100, 0x100);
-    count = EscapePause_ItemCount();
-    for (i = 0, y = top + 24; i < count; i++, y += 14) {
+    Font_DrawText("Pause Menu", font, cx, top + 11, FONT_ALIGN_CENTER, 0, 0, 0, 0);
+    Font_DrawText("Pause Menu", font, cx - 1, top + 10, FONT_ALIGN_CENTER, 0, 0x100, 0x100, 0x100);
+    for (i = 0, y = top + 30; i < count; i++, y += 20) {
         const char *name = item_names[EscapePause_Item(i)];
         int c = i == g_escapePauseCursor ? 0x100 : 0x80;
 
-        KeyConfig_Text(name, font, (float)(left + 13), (float)(y + 1), FONT_ALIGN_LEFT, 0, 0, 0);
-        Font_DrawText(name, font, left + 12, y, FONT_ALIGN_LEFT, 0, c, c, c);
+        KeyConfig_Text(name, font, (float)(left + 21), (float)(y + 1), FONT_ALIGN_LEFT, 0, 0, 0);
+        Font_DrawText(name, font, left + 20, y, FONT_ALIGN_LEFT, 0, c, c, c);
     }
 }

@@ -1,6 +1,14 @@
-# JSMUGEN
+# wasmugen
 
-A web port of M.U.G.E.N (mugen-unleashed 1.1b1) built with Emscripten and SDL2. It runs the M.U.G.E.N engine in the browser and loads game assets from a generated manifest.
+**wasmugen** is a web port of M.U.G.E.N (mugen-unleashed 1.1b1) built with Emscripten and SDL2. It runs the classic M.U.G.E.N engine in the browser and loads game assets from a generated manifest.
+
+## The name
+
+**wasmugen** is a little word game. It is **WASM + MUGEN**: WebAssembly meets the classic fighting engine, running right in your browser.
+
+Read it again and it also says **"was MUGEN"** — a warm, nostalgic nod to the pre-2000s legacy of the engine so many players remember. Think of it as a tiny time capsule: the old fighter is still here, just wearing a shiny new web-shaped coat.
+
+Inside the game, the name appears as **WASMUGEN**.
 
 ## Requirements
 
@@ -115,4 +123,4 @@ The web app loads every file listed in `assets-manifest.json`. After adding, rem
 
 ## Assets and licensing
 
-M.U.G.E.N and the bundled character/stage assets belong to Elecbyte and their original authors. Check the original asset licenses before redistributing a packed game.
+wasmugen is a fan-made web port. M.U.G.E.N and the bundled character/stage assets belong to Elecbyte and their original authors. Check the original asset licenses before redistributing a packed game.

@@ -136,7 +136,7 @@ static int Video_CreateSdlWindow(int width, int height, Uint32 sdl_flags)
     if (width <= 0 || height <= 0) {
         return 0;
     }
-    g_sdlWindow = SDL_CreateWindow("M.U.G.E.N", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height,
+    g_sdlWindow = SDL_CreateWindow("WASMUGEN", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height,
                                    sdl_flags);
     if (g_sdlWindow == NULL) {
         return 0;
