@@ -12,7 +12,7 @@ Inside the game, the name appears as **WASMUGEN**.
 
 ## Try it right in the browser
 
-Open <https://retoradev.github.io/wasmugen/> to run the built web app in your browser.
+Open <https://retoradev.github.io/wasmugen/dist/> to run the built web app in your browser.
 
 ## Requirements
 
