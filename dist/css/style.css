@@ -1,0 +1,151 @@
+html, body { margin: 0; padding: 0; height: 100%; background: #111; overflow: hidden; }
+body { display: flex; align-items: center; justify-content: center; }
+#canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: #000;
+}
+#status {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  padding: 0 12px;
+  color: #ddd;
+  font: 13px monospace;
+  text-align: center;
+  pointer-events: none;
+}
+#trace {
+  display: none;
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  right: 8px;
+  max-height: 45vh;
+  overflow: auto;
+  margin: 0;
+  padding: 6px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #9f9;
+  font: 10px monospace;
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+.controls {
+  position: absolute; inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  display: none;
+  user-select: none;
+}
+.controls.visible { display: block; }
+.controls > * { pointer-events: auto; }
+.ctrl {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+#dpad {
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  touch-action: none;
+}
+#dpad .dpad-thumb {
+  position: absolute; left: 50%; top: 50%;
+  width: 38%; height: 38%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.32);
+  transform: translate(-50%, -50%);
+  transition: background 0.08s;
+  pointer-events: none;
+}
+#dpad.active .dpad-thumb { background: rgba(255, 255, 255, 0.60); }
+#opad {
+  width: 140px;
+  height: 140px;
+  pointer-events: none;
+}
+#opad .btn {
+  position: absolute;
+  width: 40%; aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 11px;
+  transform: translate(-50%, -50%);
+  transition: background 0.08s;
+  pointer-events: auto;
+}
+#opad .btn.active {
+  background: rgba(255, 255, 255, 0.42);
+  filter: brightness(1.4);
+}
+#opad .btn[data-btn="A"] { left: 50%; top: 80%; }
+#opad .btn[data-btn="B"] { left: 80%; top: 50%; }
+#opad .btn[data-btn="X"] { left: 20%; top: 50%; }
+#opad .btn[data-btn="Y"] { left: 50%; top: 20%; }
+/*
+#opad .btn[data-btn="X"] { left: 50%; top: 20%; }
+#opad .btn[data-btn="B"] { left: 80%; top: 50%; }
+#opad .btn[data-btn="Y"] { left: 50%; top: 80%; }
+#opad .btn[data-btn="A"] { left: 20%; top: 50%; }
+*/
+.shoulder {
+  width: 60px;
+  height: 32px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 11px; letter-spacing: 0.5px;
+  transition: background 0.08s;
+}
+.shoulder.active { background: rgba(255, 255, 255, 0.42); }
+.meta {
+  width: 52px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 9px; letter-spacing: 1px;
+  transition: background 0.08s;
+}
+.meta.active { background: rgba(255, 255, 255, 0.42); }
+#back {
+  width: 72px;
+  height: 34px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 12px; letter-spacing: 0.5px;
+  transition: background 0.08s;
+}
+#back.active { background: rgba(255, 255, 255, 0.42); }
+@media (orientation: portrait) {
+  #dpad   { left: 22%; top: 72%; }
+  #opad   { left: 78%; top: 72%; }
+  #l      { left: calc(78% - 36px); top: calc(72% - 96px); }
+  #r      { left: calc(78% + 36px); top: calc(72% - 96px); }
+  #select { left: 41%; top: 82%; }
+  #start  { left: 59%; top: 82%; }
+  #back {
+    left: calc(36px + 12px);
+    top:  calc(17px + 12px);
+  }
+}
+@media (orientation: landscape) {
+  #dpad   { left: 15%; top: calc(100% - 71px); }
+  #opad   { left: 85%; top: calc(100% - 86px); }
+  #l      { left: calc(85% - 36px); top: calc(100% - 86px - 96px); }
+  #r      { left: calc(85% + 36px); top: calc(100% - 86px - 96px); }
+  #select { left: calc(85% - 120px); top: calc(100% - 86px + 42px); }
+  #start  { left: calc(85% - 120px); top: calc(100% - 86px + 42px - 30px); }
+  #back {
+    left: calc(36px + 12px);
+    top:  calc(17px + 12px);
+  }
+}

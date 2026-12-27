@@ -3,7 +3,6 @@ Backup.zip
 *.zip
 *.tmp
 *.log
-dist/
 emscripten_working_experiment/
 .DS_Store
 Thumbs.db

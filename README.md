@@ -10,6 +10,10 @@ Read it again and it also says **"was MUGEN"** — a warm, nostalgic nod to the 
 
 Inside the game, the name appears as **WASMUGEN**.
 
+## Try it right in the browser
+
+Open <https://retoradev.github.io/wasmugen/> to run the built web app in your browser.
+
 ## Requirements
 
 - Emscripten SDK (`emcc`, `em++`)
@@ -119,7 +123,7 @@ The web app loads every file listed in `assets-manifest.json`. After adding, rem
 - `tools/` — portable `manifest.sh` and `serve.sh` helpers
 - `build.sh` — builds `dist/`
 - `packer.sh` — builds a self-contained game zip
-- `dist/` — generated build output (ignored by git)
+- `dist/` — generated build output, used for the GitHub Pages site
 
 ## Assets and licensing
 
