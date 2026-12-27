@@ -4,7 +4,7 @@ set -eu
 usage() {
   printf 'Usage: %s [--clean] <game-folder> [output.zip]\n' "$0" >&2
   printf 'Packs dist/ with the game assets into www.zip (or output.zip).\n' >&2
-  printf '  --clean  exclude readme.txt and unreferenced files (keeps .def files and their references)\n' >&2
+  printf '  --clean  keep only game-reachable files (characters, stages, system files, and references)\n' >&2
 }
 
 CLEAN=0

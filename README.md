@@ -58,13 +58,21 @@ By default this writes `www.zip` in the current directory. To choose a different
 ./packer.sh /path/to/game-folder out/my-game.zip
 ```
 
-To exclude `readme.txt` and unreferenced extra files while keeping all `.def` files and the files they reference, pass `--clean`:
+To include only files the game actually uses, pass `--clean`:
 
 ```sh
 ./packer.sh --clean /path/to/game-folder
 ```
 
-The clean pass parses character, stage, system, and font `.def` files, keeps every `.def`, keeps all of `data/`, and keeps files referenced from `.def` values relative to the `.def` folder, assets root, `data/`, or `font/`. Unreferenced files in character/stage folders (such as readme files or loose extras) are removed from the packed copy only; the source folder is never modified. Files referenced only by engine code or custom Lua/shaders that are not under `data/` and not listed in a `.def` may be removed by `--clean`.
+The clean pass starts from the engine entry points (`data/mugen.cfg`, `data/init.lua`, `data/select.def`, and the motif `system.def`) and keeps only reachable files:
+
+- characters and stages selected in `select.def` (including `music=` references and `[ExtraStages]`)
+- `StartStage` and `motif` references from `mugen.cfg`
+- system, fight, storyboard, font, character, and stage `.def` files and every file they reference
+- Lua modules required from `data/init.lua` and from kept Lua files
+- `data/mugen.cfg`, `data/init.lua`, and `data/select.def`
+
+Unused character/stage folders, unused `.def` files, `readme.txt`, and unreferenced data files (such as unused Lua scripts or shaders) are removed from the packed copy only; the source folder is never modified. Missing references are ignored. Files loaded by custom engine code outside this whitelist are not detected and will be removed by `--clean`.
 
 The input folder can be either:
 
