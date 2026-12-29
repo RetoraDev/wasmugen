@@ -783,6 +783,8 @@ void Web_TestPlayQuickVs(const char *p1, const char *p2, const char *stage)
     }
     cl->rounds = 2;
     g->quick_vs = 1;
+    g->demo_mode = 0;
+    g->demo_ticks = 0;
     g->arcade_side = 0;
     g->survival_side = 0;
     g->team_variant = 0;

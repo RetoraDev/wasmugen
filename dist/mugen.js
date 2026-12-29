@@ -1992,6 +1992,8 @@ var stringToUTF8Array = (str, heap, outIdx, maxBytesToWrite) => {
   hashName(parentid, name) {
         var hash = 0;
   
+        name = name.toLowerCase();
+  
         for (var i = 0; i < name.length; i++) {
           hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
         }
@@ -2023,8 +2025,10 @@ var stringToUTF8Array = (str, heap, outIdx, maxBytesToWrite) => {
           throw new FS.ErrnoError(errCode);
         }
         var hash = FS.hashName(parent.id, name);
+        name = name.toLowerCase();
         for (var node = FS.nameTable[hash]; node; node = node.name_next) {
           var nodeName = node.name;
+          nodeName = nodeName.toLowerCase();
           if (node.parent.id === parent.id && nodeName === name) {
             return node;
           }

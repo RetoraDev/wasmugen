@@ -9,6 +9,20 @@
     return path.split('/').map(encodeURIComponent).join('/');
   }
 
+  function installPathCompat(FS) {
+    if (!FS || FS.__jsmugenPathCompat) {
+      return;
+    }
+    FS.__jsmugenPathCompat = true;
+    var lookupPath = FS.lookupPath;
+    FS.lookupPath = function (path, opts) {
+      if (typeof path === 'string') {
+        path = path.replace(/\\/g, '/');
+      }
+      return lookupPath.call(this, path, opts);
+    };
+  }
+
   function ensureDir(FS, filePath) {
     var slash = filePath.lastIndexOf('/');
     if (slash > 0) {
@@ -101,6 +115,7 @@
 
   function load(Module) {
     var FS = Module.FS;
+    installPathCompat(FS);
     showStatus('Loading assets...');
     return fetch(manifestUrl).then(function (res) {
       if (!res.ok) {

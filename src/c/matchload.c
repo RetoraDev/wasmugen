@@ -183,7 +183,7 @@ int Gameflow_SetupMatch(void)
     if (g->quick_vs == 0 && (g->demo_mode == 0 || g->demo_select_enabled != 0)) {
         return 7;
     }
-    if (g->demo_mode != 0) {
+    if (g->demo_mode != 0 && g->quick_vs == 0) {
         Demo_SetupTeams();
     }
     return 8;
