@@ -12,8 +12,14 @@
   const testMenu = $('testMenu');
   const testMenuPanel = $('testMenuPanel');
   const testContentButton = $('testContentButton');
+  const testContentFolderButton = $('testContentFolderButton');
+  const testContentClearButton = $('testContentClearButton');
   const debugKeysRow = $('debugKeysRow');
   const input = $('testContentInput');
+  const folderInput = $('testContentFolderInput');
+  const MAX_TEST_CHARACTERS = 4;
+  let testCharacters = [];
+  let testStage = '';
 
   const DEBUG_KEY_CODES = {
     F1: 282, F2: 283, F3: 284, F4: 285, F5: 286, F12: 293
@@ -32,13 +38,28 @@
     });
   }
 
-  if (input) {
-    input.addEventListener('change', function () {
-      const files = input.files ? Array.from(input.files) : [];
-      input.value = '';
-      if (files.length) handleFiles(files);
+  if (testContentFolderButton) {
+    testContentFolderButton.addEventListener('click', function () {
+      if (folderInput) folderInput.click();
     });
   }
+
+  if (testContentClearButton) {
+    testContentClearButton.addEventListener('click', function () {
+      testCharacters = [];
+      testStage = '';
+      setStatus('Test content cleared.');
+    });
+  }
+
+  [input, folderInput].forEach(function (fileInput) {
+    if (!fileInput) return;
+    fileInput.addEventListener('change', function () {
+      const files = fileInput.files ? Array.from(fileInput.files) : [];
+      fileInput.value = '';
+      if (files.length) handleFiles(files);
+    });
+  });
 
   window.addEventListener('dragover', function (e) { e.preventDefault(); });
   window.addEventListener('drop', function (e) {
@@ -110,6 +131,20 @@
 
   function readText(FS, path) {
     const bytes = FS.readFile(path);
+    if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+      return new TextDecoder('utf-16le').decode(bytes);
+    }
+    if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+      return new TextDecoder('utf-16be').decode(bytes);
+    }
+    let nulls = 0;
+    const sample = Math.min(bytes.length, 128);
+    for (let i = 0; i < sample; i++) {
+      if (bytes[i] === 0) nulls++;
+    }
+    if (sample > 8 && nulls > sample / 4) {
+      return new TextDecoder('utf-16le').decode(bytes);
+    }
     return new TextDecoder('utf-8').decode(bytes);
   }
 
@@ -164,11 +199,15 @@
 
   function defKind(FS, path) {
     try {
-      const text = readText(FS, path.startsWith('/') ? path : '/' + path);
+      let text = readText(FS, path.startsWith('/') ? path : '/' + path);
+      if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
       if (/^\s*\[SceneDef\]/mi.test(text)) return 'storyboard';
       if (/^\s*\[StageInfo\]/mi.test(text) || /^\s*\[BGdef\]/mi.test(text)) return 'stage';
-      if (/^\s*\[Files\]/mi.test(text) && /^\s*(cmd|cns|sprite|anim|st)\s*=/mi.test(text)) return 'character';
-      if (/^\s*\[Info\]/mi.test(text) && /^\s*\[Files\]/mi.test(text)) return 'character';
+      if (/^\s*\[Files\]/mi.test(text)) return 'character';
+      if (/^\s*\[Info\]/mi.test(text) && /^\s*\[Palette Keymap\]/mi.test(text)) return 'character';
+      const base = baseName(path).toLowerCase();
+      const folder = baseName(dirName(path)).toLowerCase();
+      if (folder && base === folder + '.def' && /^\s*\[Info\]/mi.test(text)) return 'character';
     } catch (e) {}
     return 'unknown';
   }
@@ -187,26 +226,33 @@
     const addedRels = new Set();
     const charDefs = [];
     const stageDefs = [];
+    const usedDirs = new Set();
 
     rels.forEach(function (rel) {
       if (!rel.toLowerCase().endsWith('.def')) return;
-      if (/(^|\/)(chars|stages)\//i.test(rel)) return;
+      if (/^(chars|stages)\//i.test(rel)) return;
       const kind = defKind(FS, rel);
       if (kind !== 'character' && kind !== 'stage') return;
       const srcDir = dirName(rel);
-      const base = baseName(rel).replace(/\.def$/i, '') || (srcDir ? baseName(srcDir) : kind);
+      const defName = baseName(rel);
+      let base = defName.replace(/\.def$/i, '') || (srcDir ? baseName(srcDir) : kind);
+      let dstDir = (kind === 'character' ? 'chars/' : 'stages/') + base;
+      let suffix = 2;
+      while (usedDirs.has(dstDir.toLowerCase()) || rels.some(function (p) {
+        return p.toLowerCase().startsWith(dstDir.toLowerCase() + '/');
+      })) {
+        base = defName.replace(/\.def$/i, '') + '_' + suffix++;
+        dstDir = (kind === 'character' ? 'chars/' : 'stages/') + base;
+      }
+      usedDirs.add(dstDir.toLowerCase());
       const prefix = srcDir ? srcDir + '/' : '';
+      const candidates = srcDir
+        ? rels.filter(function (other) { return other.startsWith(prefix); })
+        : rels;
 
-      rels.forEach(function (other) {
-        if (srcDir) {
-          if (!other.startsWith(prefix)) return;
-        } else if (dirName(other) !== '') {
-          return;
-        }
+      candidates.forEach(function (other) {
         const sub = srcDir ? other.slice(prefix.length) : other;
-        const dstRel = kind === 'character'
-          ? 'chars/' + base + '/' + sub
-          : 'stages/' + sub;
+        const dstRel = dstDir + '/' + sub;
         if (seen.has(dstRel)) return;
         seen.add(dstRel);
         copyFile(FS, '/' + other, '/' + dstRel);
@@ -214,9 +260,7 @@
         addedRels.add(dstRel);
       });
 
-      const dstDef = kind === 'character'
-        ? 'chars/' + base + '/' + baseName(rel)
-        : 'stages/' + baseName(rel);
+      const dstDef = dstDir + '/' + defName;
       if (kind === 'character') charDefs.push(dstDef);
       else stageDefs.push(dstDef);
       addedRels.add(dstDef);
@@ -278,17 +322,29 @@
       charByFolder.get(folder).push(p);
     });
     const charDefs = [];
+    const seenChars = new Set();
     charByFolder.forEach(function (files, folder) {
       const folderName = baseName(folder);
       const main = files.find(function (f) {
         return baseName(f).toLowerCase() === folderName.toLowerCase() + '.def';
       }) || files[0];
-      if (main) charDefs.push(main);
+      if (main && !seenChars.has(main.toLowerCase())) {
+        seenChars.add(main.toLowerCase());
+        charDefs.push(main);
+      }
+    });
+    const stageDefs = [];
+    const seenStages = new Set();
+    (engineStages.length ? engineStages : stageCandidates).forEach(function (p) {
+      if (!seenStages.has(p.toLowerCase())) {
+        seenStages.add(p.toLowerCase());
+        stageDefs.push(p);
+      }
     });
 
     return {
       charDefs: charDefs,
-      stageDefs: engineStages.length ? engineStages : stageCandidates,
+      stageDefs: stageDefs,
       storyboards: storyboards
     };
   }
@@ -327,12 +383,15 @@
   async function unzipFile(file, FS, outPaths) {
     const buf = await file.arrayBuffer();
     const zip = await JSZip.loadAsync(buf);
+    const prefix = normalizePath(file.webkitRelativePath || file.name)
+      .replace(/\.zip$/i, '').replace(/^\/+/, '');
     const names = Object.keys(zip.files);
     for (const name of names) {
       const entry = zip.files[name];
       if (entry.dir) continue;
       const data = await entry.async('uint8array');
-      outPaths.push(writeFile(FS, name, new Uint8Array(data)));
+      const entryPath = normalizePath(name).replace(/^\/+/, '');
+      outPaths.push(writeFile(FS, (prefix ? prefix + '/' : '') + entryPath, new Uint8Array(data)));
     }
   }
 
@@ -351,15 +410,33 @@
     return false;
   }
 
-  function launchQuickVs(p1, p2, stage) {
+  function launchQuickVs(characters, stage) {
     const M = window.ModuleReady;
     if (M && typeof M.ccall === 'function') {
+      const players = [0, 1, 2, 3].map(function (i) {
+        return (characters[i] || '').replace(/^\/+/, '');
+      });
       const stageArg = (stage || '').replace(/^\/+/, '').replace(/^stages\//i, '');
-      M.ccall('Web_TestPlayQuickVs', null, ['string', 'string', 'string'],
-        [p1.replace(/^\/+/, ''), p2.replace(/^\/+/, ''), stageArg]);
+      M.ccall('Web_TestPlayQuickVs4', null, ['string', 'string', 'string', 'string', 'string'],
+        [players[0], players[1], players[2], players[3], stageArg]);
       return true;
     }
     return false;
+  }
+
+  function formatLineup(characters) {
+    if (characters.length <= 2) return characters.join(' vs ');
+    const lines = [[], []];
+    characters.forEach(function (c, i) { lines[i % 2].push(c); });
+    return lines[0].join(' + ') + ' vs ' + lines[1].join(' + ');
+  }
+
+  function addTestCharacters(charDefs) {
+    charDefs.forEach(function (p) {
+      const rel = p.replace(/^\/+/, '');
+      if (testCharacters.some(function (c) { return c.toLowerCase() === rel.toLowerCase(); })) return;
+      if (testCharacters.length < MAX_TEST_CHARACTERS) testCharacters.push(rel);
+    });
   }
 
   function launchContent(FS, paths, kind, relocation) {
@@ -374,30 +451,32 @@
       return;
     }
 
-    if (content.charDefs.length >= 2) {
-      window.MugenTestMenuLastCharacter = content.charDefs[0];
-      setStatus('Starting quick VS: ' + content.charDefs[0] + ' vs ' + content.charDefs[1]);
-      launchQuickVs(content.charDefs[0], content.charDefs[1], content.stageDefs[0] || '');
+    addTestCharacters(content.charDefs);
+    if (content.stageDefs.length) {
+      testStage = content.stageDefs[0].replace(/^\/+/, '');
+    }
+
+    if (testCharacters.length) {
+      let lineup = testCharacters.slice(0, MAX_TEST_CHARACTERS);
+      if (lineup.length === 1) {
+        const p1 = lineup[0];
+        let p2 = randomRosterCharacter(FS);
+        if (p2.toLowerCase() === p1.toLowerCase()) p2 = randomRosterCharacter(FS);
+        lineup = [p1, p2];
+      }
+      window.MugenTestMenuLastCharacter = lineup[0];
+      setStatus('Starting quick VS (' + testCharacters.length + '/' + MAX_TEST_CHARACTERS + '): ' +
+        formatLineup(lineup) + (testStage ? ' on ' + testStage : ''));
+      launchQuickVs(lineup, testStage);
       return;
     }
 
-    if (content.charDefs.length === 1) {
-      const p1 = content.charDefs[0];
-      const p2 = randomRosterCharacter(FS);
-      const stage = content.stageDefs[0] || '';
-      window.MugenTestMenuLastCharacter = p1;
-      setStatus('Starting quick VS: ' + p1 + ' vs ' + p2 + (stage ? ' on ' + stage : ''));
-      launchQuickVs(p1, p2, stage);
-      return;
-    }
-
-    if (content.stageDefs.length >= 1) {
+    if (testStage) {
       const p1 = window.MugenTestMenuLastCharacter || randomRosterCharacter(FS);
       let p2 = randomRosterCharacter(FS);
-      if (p2 === p1) p2 = randomRosterCharacter(FS);
-      const stage = content.stageDefs[0];
-      setStatus('Starting quick VS: ' + p1 + ' vs ' + p2 + ' on ' + stage);
-      launchQuickVs(p1, p2, stage);
+      if (p2.toLowerCase() === p1.toLowerCase()) p2 = randomRosterCharacter(FS);
+      setStatus('Starting quick VS: ' + p1 + ' vs ' + p2 + ' on ' + testStage);
+      launchQuickVs([p1, p2], testStage);
       return;
     }
 
@@ -419,13 +498,17 @@
           await addPlainFile(file, FS, paths);
         }
       }
-      const relocation = relocateContent(FS, paths);
-      paths = relocation.paths;
-      const kind = classifyFiles(FS, paths);
-      window.MugenTestMenuLastKind = kind;
-      window.MugenTestMenuLastPaths = paths;
-      setStatus('Loaded ' + paths.length + ' file(s): ' + kind);
-      launchContent(FS, paths, kind, relocation);
+      if (!paths.length) {
+        setStatus('No files found in the selection.');
+      } else {
+        const relocation = relocateContent(FS, paths);
+        paths = relocation.paths;
+        const kind = classifyFiles(FS, paths);
+        window.MugenTestMenuLastKind = kind;
+        window.MugenTestMenuLastPaths = paths;
+        setStatus('Loaded ' + paths.length + ' file(s): ' + kind);
+        launchContent(FS, paths, kind, relocation);
+      }
     } catch (err) {
       reportError(err);
     }

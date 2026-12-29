@@ -64,7 +64,7 @@ emcc $SOURCES \
   -sMIN_WEBGL_VERSION=2 \
   -sMAX_WEBGL_VERSION=2 \
   -sEXPORTED_RUNTIME_METHODS=FS,ccall,callMain \
-  -sEXPORTED_FUNCTIONS=_main,_shutdown,_Keyboard_HandleKey,_Input_OnPadButton,_Web_TestPlayQuickVs,_Web_TestPlayStoryboard,_Web_TestKey \
+  -sEXPORTED_FUNCTIONS=_main,_shutdown,_Keyboard_HandleKey,_Input_OnPadButton,_Web_TestPlayQuickVs,_Web_TestPlayQuickVs4,_Web_TestPlayStoryboard,_Web_TestKey \
   -sINVOKE_RUN=0 \
   -msimd128 \
   -lz \

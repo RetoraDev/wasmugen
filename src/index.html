@@ -12,7 +12,9 @@
   <pre id="trace"></pre>
   <div id="testMenu" class="ctrl" role="button" aria-label="Test Content menu">Test</div>
   <div id="testMenuPanel" class="test-menu" style="display: none;">
-    <div id="testContentButton" class="test-menu-item">Test Content</div>
+    <div id="testContentButton" class="test-menu-item">Test Files/Zips</div>
+    <div id="testContentFolderButton" class="test-menu-item">Test Content Folder</div>
+    <div id="testContentClearButton" class="test-menu-item">Clear Test Content</div>
     <div id="debugKeysRow" class="debug-keys">
       <button type="button" class="test-menu-item debug-key" data-key="F1">F1</button>
       <button type="button" class="test-menu-item debug-key" data-key="F2">F2</button>
@@ -22,7 +24,8 @@
       <button type="button" class="test-menu-item debug-key" data-key="F12">F12</button>
     </div>
   </div>
-  <input type="file" id="testContentInput" multiple webkitdirectory style="display: none;">
+  <input type="file" id="testContentInput" multiple style="display: none;">
+  <input type="file" id="testContentFolderInput" multiple webkitdirectory style="display: none;">
   <div class="controls visible">
     <div id="back" class="ctrl" data-btn="BACK" role="button" aria-label="Back">Back</div>
     <div id="dpad" class="ctrl" aria-label="Directional pad">
