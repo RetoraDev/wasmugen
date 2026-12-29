@@ -25,6 +25,7 @@
  * palette results are used without a NULL check.
  */
 #include "mugen.h"
+#include "softscratch.h"
 
 /* ---- helpers (as softrender.c) ---- */
 
@@ -172,6 +173,75 @@ static const unsigned short *Blend_Colors(SpriteSet *set, const Sprite *spr, int
     }
     *op = Blend_Mode(alpha_src, alpha_dst);
     return Blend_Palette(pal, spr->ncolors, alpha_src, buf);
+}
+
+/* Writes one pre-scaled destination line with the blend op op. */
+static void Blend_ApplyLine(unsigned short *d, const unsigned int *line, int ncols, int op, int alpha_dst)
+{
+    int n;
+
+    switch (op) {
+    case BLEND_OP_ADD:
+        for (n = ncols; n != 0; n--) {
+            unsigned int vc = *line++;
+
+            if (vc != 0) {
+                BLEND_PUT_ADD(d, (unsigned short)vc);
+            }
+            d++;
+        }
+        break;
+    case BLEND_OP_COPY:
+        for (n = ncols; n != 0; n--) {
+            unsigned int vc = *line++;
+
+            if (vc != 0) {
+                BLEND_PUT_COPY(d, (unsigned short)vc);
+            }
+            d++;
+        }
+        break;
+    case BLEND_OP_HALF:
+        for (n = ncols; n != 0; n--) {
+            unsigned int vc = *line++;
+
+            if (vc != 0) {
+                BLEND_PUT_HALF(d, (unsigned short)vc);
+            }
+            d++;
+        }
+        break;
+    case BLEND_OP_SCALE:
+        for (n = ncols; n != 0; n--) {
+            unsigned int vc = *line++;
+
+            if (vc != 0) {
+                BLEND_PUT_SCALE(d, (unsigned short)vc, alpha_dst);
+            }
+            d++;
+        }
+        break;
+    case BLEND_OP_HALF_SAT:
+        for (n = ncols; n != 0; n--) {
+            unsigned int vc = *line++;
+
+            if (vc != 0) {
+                BLEND_PUT_HALF_SAT(d, (unsigned short)vc);
+            }
+            d++;
+        }
+        break;
+    default:
+        for (n = ncols; n != 0; n--) {
+            unsigned int vc = *line++;
+
+            if (vc != 0) {
+                BLEND_PUT_SCALE_SAT(d, (unsigned short)vc, alpha_dst);
+            }
+            d++;
+        }
+        break;
+    }
 }
 
 /* ---- unscaled drawing ---- */
@@ -552,6 +622,63 @@ static void Blend_Scale(SpriteSet *set, int sprite, float x, float y, float sw, 
     }
     dst = Sprite_GetPixels(g_renderTarget, g_renderTargetSprite);
     pal = Blend_Colors(set, spr, &op, alpha_src, alpha_dst, buf);
+    if (du >= 0 && du <= 0x10000 && dv > 0 && dv <= 0x10000) {
+        unsigned int *line = Soft_ScratchLine(ncols);
+
+        if (line != NULL) {
+            int hflip = (flip & BLEND_FLIP_H) != 0;
+            int last_row = 0;
+            int have_line = 0;
+            int v = v0;
+            int r;
+
+            iy = iy0;
+            for (r = 0; r < nrows; r++, iy++) {
+                unsigned short *d = (unsigned short *)(dst + tspr->rows[iy] + ix0 * 2);
+                int row = (v >> 16) + sy_int;
+
+                if (flip & BLEND_FLIP_V) {
+                    row = h - row - 1;
+                }
+                if (!have_line || row != last_row) {
+                    const unsigned char *s = src + spr->rows[row];
+                    int u = u0;
+                    int sx = sx_int;
+                    int col = 0;
+
+                    while (col < ncols) {
+                        unsigned int c = s[hflip ? w - 1 - sx : sx];
+                        unsigned int vc = c != 0 ? (0x10000u | pal[c]) : 0;
+                        int run;
+                        int k;
+
+                        if (du == 0) {
+                            run = ncols - col;
+                        } else {
+                            run = (0x10000 - u + du - 1) / du;
+                            if (run > ncols - col) {
+                                run = ncols - col;
+                            }
+                        }
+                        for (k = 0; k < run; k++) {
+                            line[col + k] = vc;
+                        }
+                        col += run;
+                        if (du != 0) {
+                            u += run * du;
+                            sx += u >> 16;
+                            u &= 0xFFFF;
+                        }
+                    }
+                    last_row = row;
+                    have_line = 1;
+                }
+                Blend_ApplyLine(d, line, ncols, op, alpha_dst);
+                v += dv;
+            }
+            return;
+        }
+    }
     for (iy = iy0; nrows > 0; nrows--, iy++) {
         int hflip = (flip & BLEND_FLIP_H) != 0;
         int sstep = hflip ? -1 : 1;

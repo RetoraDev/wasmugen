@@ -35,6 +35,7 @@
  *   trimming it to the sprite.
  */
 #include "mugen.h"
+#include "softscratch.h"
 
 /* ---- helpers ---- */
 
@@ -429,6 +430,105 @@ static void Soft_Scale(SpriteSet *set, int sprite, float x, float y, float sw, f
     }
     dst = Sprite_GetPixels(g_renderTarget, g_renderTargetSprite);
     pal = SpriteSet_GetPaletteConverted(set, spr->pal_index)->rgb565;
+    if (du >= 0 && du <= 0x10000 && dv > 0 && dv <= 0x10000) {
+        unsigned int *line = Soft_ScratchLine(ncols);
+
+        if (line != NULL) {
+            int hflip = (flip & SOFT_FLIP_H) != 0;
+            int last_row = 0;
+            int have_line = 0;
+            int v = v0;
+            int r;
+
+            iy = iy0;
+            for (r = 0; r < nrows; r++, iy++) {
+                unsigned short *d = (unsigned short *)(dst + tspr->rows[iy] + ix0 * 2);
+                int row;
+
+                if (row_clamp && (v >> 16) + sy_int >= h) {
+                    v -= 0x10000;
+                }
+                row = (v >> 16) + sy_int;
+                if (flip & SOFT_FLIP_V) {
+                    row = h - row - 1;
+                }
+                if (!have_line || row != last_row) {
+                    const unsigned char *s = src + spr->rows[row];
+                    int u = u0;
+                    int sx = sx_int;
+                    int col = 0;
+
+                    while (col < ncols) {
+                        unsigned int c = s[hflip ? w - 1 - sx : sx];
+                        int run;
+                        int k;
+
+                        if (du == 0) {
+                            run = ncols - col;
+                        } else {
+                            run = (0x10000 - u + du - 1) / du;
+                            if (run > ncols - col) {
+                                run = ncols - col;
+                            }
+                        }
+                        if (op == SOFT_OP_OPAQUE) {
+                            unsigned short *l = (unsigned short *)line;
+                            unsigned short vc = pal[c];
+
+                            for (k = 0; k < run; k++) {
+                                l[col + k] = vc;
+                            }
+                        } else {
+                            unsigned int vc = c != 0 ? (0x10000u | pal[c]) : 0;
+
+                            for (k = 0; k < run; k++) {
+                                line[col + k] = vc;
+                            }
+                        }
+                        col += run;
+                        if (du != 0) {
+                            u += run * du;
+                            sx += u >> 16;
+                            u &= 0xFFFF;
+                        }
+                    }
+                    last_row = row;
+                    have_line = 1;
+                }
+                if (op == SOFT_OP_OPAQUE) {
+                    memcpy(d, line, (size_t)ncols * 2);
+                } else if (op == SOFT_OP_MASKED) {
+                    const unsigned int *l = line;
+                    unsigned short *p = d;
+                    int n;
+
+                    for (n = ncols; n != 0; n--) {
+                        unsigned int vc = *l++;
+
+                        if (vc != 0) {
+                            *p = (unsigned short)vc;
+                        }
+                        p++;
+                    }
+                } else {
+                    const unsigned int *l = line;
+                    unsigned short *p = d;
+                    int n;
+
+                    for (n = ncols; n != 0; n--) {
+                        unsigned int vc = *l++;
+
+                        if (vc != 0) {
+                            SOFT_PUT_SUB(p, (unsigned short)vc);
+                        }
+                        p++;
+                    }
+                }
+                v += dv;
+            }
+            return;
+        }
+    }
     for (iy = iy0; nrows > 0; nrows--, iy++) {
         int hflip = (flip & SOFT_FLIP_H) != 0;
         int sstep = hflip ? -1 : 1;

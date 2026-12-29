@@ -47,7 +47,9 @@ emcc $SOURCES \
   -DPTW32_STATIC_LIB \
   -Wno-incompatible-function-pointer-types \
   -Wl,--allow-multiple-definition \
-  -O0 \
+  -O2 \
+  -fno-strict-aliasing \
+  -fwrapv \
   -sUSE_SDL=2 \
   -sUSE_SDL_MIXER=2 \
   -sUSE_SDL_TTF=2 \

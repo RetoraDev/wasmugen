@@ -119,7 +119,7 @@ static int Video_CreateSdlTexture(int width, int height)
     if (g_sdlRenderer == NULL || width <= 0 || height <= 0) {
         return 0;
     }
-    texture = SDL_CreateTexture(g_sdlRenderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, width, height);
+    texture = SDL_CreateTexture(g_sdlRenderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, width, height);
     if (texture == NULL) {
         return 0;
     }
@@ -164,11 +164,39 @@ static int Video_CreateSdlWindow(int width, int height, Uint32 sdl_flags)
     return 1;
 }
 
+static void Video_Convert565ToRGBA32(const unsigned short *src, int src_pitch, unsigned int *dst, int dst_pitch,
+                                     int width, int height)
+{
+    int y;
+
+    for (y = 0; y < height; y++) {
+        const unsigned short *s = src;
+        unsigned int *d = dst;
+        int x;
+
+        for (x = 0; x < width; x++) {
+            unsigned int px = *s++;
+            unsigned int r = (px >> 11) & 0x1F;
+            unsigned int g = (px >> 5) & 0x3F;
+            unsigned int b = px & 0x1F;
+
+            r = (r << 3) | (r >> 2);
+            g = (g << 2) | (g >> 4);
+            b = (b << 3) | (b >> 2);
+            *d++ = 0xFF000000u | (b << 16) | (g << 8) | r;
+        }
+        src = (const unsigned short *)((const unsigned char *)src + src_pitch);
+        dst = (unsigned int *)((unsigned char *)dst + dst_pitch);
+    }
+}
+
 void Video_PresentSurface(SDL_Surface *surface)
 {
     SDL_Rect dst;
     int out_w, out_h, dst_w, dst_h;
     double surface_aspect, out_aspect;
+    void *pixels;
+    int pitch;
 
     if (g_sdlRenderer == NULL || g_sdlTexture == NULL || surface == NULL) {
         return;
@@ -195,11 +223,16 @@ void Video_PresentSurface(SDL_Surface *surface)
     dst.y = (out_h - dst_h) / 2;
     dst.w = dst_w;
     dst.h = dst_h;
-    if (SDL_UpdateTexture(g_sdlTexture, NULL, surface->pixels, surface->pitch) != 0) {
+    if (SDL_LockTexture(g_sdlTexture, NULL, &pixels, &pitch) != 0) {
         return;
     }
-    SDL_SetRenderDrawColor(g_sdlRenderer, 0, 0, 0, 255);
-    SDL_RenderClear(g_sdlRenderer);
+    Video_Convert565ToRGBA32((const unsigned short *)surface->pixels, surface->pitch, (unsigned int *)pixels, pitch,
+                             surface->w, surface->h);
+    SDL_UnlockTexture(g_sdlTexture);
+    if (dst.x != 0 || dst.y != 0 || dst.w != out_w || dst.h != out_h) {
+        SDL_SetRenderDrawColor(g_sdlRenderer, 0, 0, 0, 255);
+        SDL_RenderClear(g_sdlRenderer);
+    }
     SDL_RenderCopy(g_sdlRenderer, g_sdlTexture, NULL, &dst);
     SDL_RenderPresent(g_sdlRenderer);
 }
