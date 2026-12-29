@@ -3,7 +3,7 @@
  * of SDL surfaces, and the SFF v2 sprite formats 10-12 (PNG data after the
  * 4-byte decoded size), encoded into a GrowBuf and decoded from memory.
  *
- * libpng 1.2.38 is linked statically into mugen.exe (third_party/libpng-1.2.38).
+ * libpng is provided by Emscripten.
  */
 #include "mugen.h"
 
@@ -446,7 +446,7 @@ unsigned char *Png_DecodeRGBA(const void *data, size_t size, int *width_out, int
         png_set_palette_to_rgb(png);
     }
     if (color_type == PNG_COLOR_TYPE_GRAY && bit_depth < 8) {
-        png_set_gray_1_2_4_to_8(png);
+        png_set_expand_gray_1_2_4_to_8(png);
     }
     if (png_get_valid(png, info, PNG_INFO_tRNS)) {
         png_set_tRNS_to_alpha(png);

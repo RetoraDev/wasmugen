@@ -125,6 +125,59 @@ body { display: flex; align-items: center; justify-content: center; }
   transition: background 0.08s;
 }
 #back.active { background: rgba(255, 255, 255, 0.42); }
+#testMenu {
+  width: 72px;
+  height: 34px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 12px; letter-spacing: 0.5px;
+  transition: background 0.08s;
+  z-index: 20;
+}
+#testMenu.active { background: rgba(255, 255, 255, 0.42); }
+.test-menu {
+  position: absolute;
+  right: 12px;
+  top: calc(17px + 12px + 17px + 10px);
+  width: 190px;
+  padding: 0;
+  background: transparent;
+  color: #ddd;
+  z-index: 21;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+}
+.test-menu-item {
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 12px; letter-spacing: 0.5px;
+  transition: background 0.08s;
+  cursor: pointer;
+}
+.test-menu-item:hover,
+.test-menu-item:active,
+.test-menu-item.active { background: rgba(255, 255, 255, 0.42); }
+.debug-keys {
+  display: none;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: transparent;
+}
+.debug-key {
+  flex: 1 1 28px;
+  min-height: 28px;
+  padding: 0 4px;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  border: 0;
+  color: inherit;
+  font-family: inherit;
+}
 @media (orientation: portrait) {
   #dpad   { left: 22%; top: 72%; }
   #opad   { left: 78%; top: 72%; }
@@ -134,6 +187,10 @@ body { display: flex; align-items: center; justify-content: center; }
   #start  { left: 59%; top: 82%; }
   #back {
     left: calc(36px + 12px);
+    top:  calc(17px + 12px);
+  }
+  #testMenu {
+    left: calc(100% - 36px - 12px);
     top:  calc(17px + 12px);
   }
 }
@@ -146,6 +203,10 @@ body { display: flex; align-items: center; justify-content: center; }
   #start  { left: calc(85% - 120px); top: calc(100% - 86px + 42px - 30px); }
   #back {
     left: calc(36px + 12px);
+    top:  calc(17px + 12px);
+  }
+  #testMenu {
+    left: calc(100% - 36px - 12px);
     top:  calc(17px + 12px);
   }
 }

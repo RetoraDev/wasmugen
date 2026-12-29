@@ -56,6 +56,26 @@ By default the server listens on `http://127.0.0.1:8080/`. Use `PORT` and `HOST`
 PORT=9000 HOST=0.0.0.0 ./tools/serve.sh dist
 ```
 
+## Test Content menu
+
+The built web app shows a small **Test** dropdown in the top-right corner. Its **Test Content** action accepts any M.U.G.E.N content as multiple files, a folder, or a zip. Zips are unzipped into the in-memory filesystem with JSZip, plain files are written directly, and the loaded content is detected:
+
+- a single character
+- multiple characters
+- a character and a stage
+- a storyboard
+- unrecognized content (ignored)
+
+The detected content is then used for the matching quick test. Drag-and-drop of files and folders is also supported while the menu is enabled.
+
+To hide the Test menu in a build, pass the inline build argument:
+
+```sh
+./build.sh --no-test-menu
+```
+
+When debug is enabled in `mugen.cfg`, a second row of debug-key labels (`F1` `F2` `F3` `F4` `F5` `F12` and Ctrl-key shortcuts) is shown under the Test menu items.
+
 ## Pack a game into `www.zip`
 
 `packer.sh` combines the built web app with another game's assets:

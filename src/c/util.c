@@ -166,9 +166,26 @@ void Str_ToLowerCopy(const char *src, char *dst)
 /* 0x00461680: splits path into directory (with trailing slash) and file name; either may be NULL. */
 void Path_Split(const char *path, char *dir, char *file)
 {
+    char norm[0x1000];
     int i;
+    size_t len;
 
-    if (path[0] == '\0') {
+    len = strlen(path);
+    if (len >= sizeof(norm)) {
+        len = sizeof(norm) - 1;
+    }
+    for (i = 0; i < (int)len; i++) {
+        char c = path[i];
+        if (c == '\\') {
+            c = '/';
+        } else if (c >= 'A' && c <= 'Z') {
+            c = (char)(c - 'A' + 'a');
+        }
+        norm[i] = c;
+    }
+    norm[len] = '\0';
+
+    if (norm[0] == '\0') {
         if (dir != NULL) {
             dir[0] = '\0';
         }
@@ -177,18 +194,18 @@ void Path_Split(const char *path, char *dir, char *file)
         }
         return;
     }
-    for (i = (int)strlen(path) - 1; i >= 0; i--) {
-        if (path[i] == '\\' || path[i] == '/') {
+    for (i = (int)strlen(norm) - 1; i >= 0; i--) {
+        if (norm[i] == '/') {
             break;
         }
     }
     i++;
     if (file != NULL) {
-        strcpy(file, path + i);
+        strcpy(file, norm + i);
     }
     if (dir != NULL) {
         if (i > 0) {
-            strncpy(dir, path, i);
+            strncpy(dir, norm, i);
         }
         dir[i] = '\0';
     }

@@ -219,8 +219,16 @@ static INT_PTR CALLBACK ErrorDialog_Proc(HWND dlg, UINT msg, WPARAM wparam, LPAR
 /* 0x0040C770: modal, owned by the game window when there is one. */
 int Error_ShowDialog(const char *text, const char *title)
 {
+#ifdef __EMSCRIPTEN__
+    EM_ASM({
+        var title = UTF8ToString($0);
+        var text = UTF8ToString($1);
+        window.alert((title ? title + "\n\n" : "") + (text || ""));
+    }, title ? title : "Error", text ? text : "");
+#else
     fprintf(stderr, "\n=== %s ===\n%s\n=========\n", title ? title : "Error", text ? text : "");
     fflush(stderr);
+#endif
     return 0;
 }
 

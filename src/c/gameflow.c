@@ -750,3 +750,65 @@ int Demo_TickFight(ScreenLoop *screen)
     g->demo_ticks++;
     return ended;
 }
+
+/* Web test menu bridge: reset the flow to a quick VS match with the given
+ * character/stage paths. Paths are relative to the game root. */
+void Web_TestPlayQuickVs(const char *p1, const char *p2, const char *stage)
+{
+    CmdLineArgs *cl = g_cmdline;
+    GameVars *g = g_game;
+
+    if (cl == NULL || g == NULL) {
+        return;
+    }
+    Screen_Abort();
+    g_gfWaiting = 0;
+    g_gfNextState = 4;
+    if (g_gameflowState == NULL) {
+        g_gameflowState = calloc(1, sizeof(int));
+        if (g_gameflowState == NULL) {
+            return;
+        }
+    }
+    memset(cl->player, 0, sizeof(cl->player));
+    memset(cl->stage, 0, sizeof(cl->stage));
+    if (p1 != NULL) {
+        strncpy(cl->player[0], p1, sizeof(cl->player[0]) - 1);
+    }
+    if (p2 != NULL) {
+        strncpy(cl->player[1], p2, sizeof(cl->player[1]) - 1);
+    }
+    if (stage != NULL) {
+        strncpy(cl->stage, stage, sizeof(cl->stage) - 1);
+    }
+    cl->rounds = 2;
+    g->quick_vs = 1;
+    g->arcade_side = 0;
+    g->survival_side = 0;
+    g->team_variant = 0;
+    g->continued = 0;
+    g->char_count = 0;
+    g->select_stage[0] = '\0';
+    *g_gameflowState = 2;
+}
+
+/* Web test menu bridge: play a storyboard and return to the title. */
+void Web_TestPlayStoryboard(const char *path)
+{
+    if (path == NULL || path[0] == '\0') {
+        return;
+    }
+    Screen_Abort();
+    g_gfWaiting = 0;
+    g_gfNextState = 4;
+    if (g_gameflowState == NULL) {
+        g_gameflowState = calloc(1, sizeof(int));
+        if (g_gameflowState == NULL) {
+            return;
+        }
+        *g_gameflowState = 4;
+    }
+    if (!GF_StartStoryboard(path, 4)) {
+        Gameflow_SetState(4);
+    }
+}

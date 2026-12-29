@@ -563,6 +563,7 @@ int Screen_TickManaged(void);
 int Screen_IsActive(void);
 ScreenLoop *Screen_GetActive(void);
 void Screen_SetModalFrame(int (*fn)(void));
+void Screen_Abort(void);
 int Screen_HasModal(void);
 
 

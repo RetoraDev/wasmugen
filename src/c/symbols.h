@@ -1409,6 +1409,7 @@ extern ExprValue g_exprStackValue[128]; /* 0x00505500 */
 /* 0x0046e350 */ void __cdecl Keyboard_SyncState(void);
 /* 0x0046e3b0 */ int __cdecl Keyboard_SetEventHandler(KeyEventFn fn);
 /* 0x0046e3e0 */ void __cdecl Keyboard_QueueCode(int code);
+void Web_TestKey(int key);
 /* 0x0046e430 */ int __cdecl Sound_Init(int buffer_log2, int channels, int bits, int mix_channels, int sample_rate, int resample_method, int resample_quality);
 /* 0x0046e730 */ void __cdecl Sound_Deinit(void);
 /* 0x0046e7c0 */ Snd *__cdecl Snd_Create(int capacity);
@@ -1902,27 +1903,6 @@ int __cdecl shutdown(void);
 /* 0x0049c140 */ unsigned int __cdecl Bgm_StreamRead(void *dst, int *status);
 
 /* ---- functions of the statically linked libraries (third_party/) ---- */
-/* 0x0049c3c0 */ png_uint_32 __cdecl png_get_IHDR(png_structp png_ptr, png_infop info_ptr, png_uint_32 *width, png_uint_32 *height, int *bit_depth, int *color_type, int *interlace_method, int *compression_method, int *filter_method);
-/* 0x0049c520 */ png_structp __cdecl png_create_read_struct(png_const_charp user_png_ver, png_voidp error_ptr, png_error_ptr error_fn, png_error_ptr warn_fn);
-/* 0x0049c8c0 */ void __cdecl png_read_info(png_structp png_ptr, png_infop info_ptr);
-/* 0x0049d110 */ void __cdecl png_read_update_info(png_structp png_ptr, png_infop info_ptr);
-/* 0x0049d8e0 */ void __cdecl png_read_image(png_structp png_ptr, png_bytepp image);
-/* 0x0049d980 */ void __cdecl png_destroy_read_struct(png_structpp png_ptr_ptr, png_infopp info_ptr_ptr, png_infopp end_info_ptr_ptr);
-/* 0x0049e170 */ void __cdecl png_write_info(png_structp png_ptr, png_infop info_ptr);
-/* 0x0049e620 */ void __cdecl png_write_end(png_structp png_ptr, png_infop info_ptr);
-/* 0x0049e880 */ png_structp __cdecl png_create_write_struct(png_const_charp user_png_ver, png_voidp error_ptr, png_error_ptr error_fn, png_error_ptr warn_fn);
-/* 0x0049eb40 */ void __cdecl png_write_image(png_structp png_ptr, png_bytepp image);
-/* 0x0049f0e0 */ void __cdecl png_destroy_write_struct(png_structpp png_ptr_ptr, png_infopp info_ptr_ptr);
-/* 0x0049f880 */ void __cdecl png_set_write_fn(png_structp png_ptr, png_voidp io_ptr, png_rw_ptr write_data_fn, png_flush_ptr output_flush_fn);
-/* 0x0049f910 */ void __cdecl png_set_packing(png_structp png_ptr);
-/* 0x004a0310 */ void __cdecl png_set_sig_bytes(png_structp png_ptr, int num_bytes);
-/* 0x004a0350 */ int __cdecl png_sig_cmp(png_bytep sig, png_size_t start, png_size_t num_to_check);
-/* 0x004a0530 */ png_infop __cdecl png_create_info_struct(png_structp png_ptr);
-/* 0x004a0c80 */ png_voidp __cdecl png_get_io_ptr(png_structp png_ptr);
-/* 0x004a0ca0 */ void __cdecl png_init_io(png_structp png_ptr, png_FILE_p fp);
-/* 0x004a1080 */ void __cdecl png_set_read_fn(png_structp png_ptr, png_voidp io_ptr, png_rw_ptr read_data_fn);
-/* 0x004a1660 */ void __cdecl png_set_IHDR(png_structp png_ptr, png_infop info_ptr, png_uint_32 width, png_uint_32 height, int bit_depth, int color_type, int interlace_method, int compression_method, int filter_method);
-/* 0x004a1c60 */ void __cdecl png_set_PLTE(png_structp png_ptr, png_infop info_ptr, png_colorp palette, int num_palette);
 /* 0x004c4dc0 */ unsigned int __cdecl glewInit(void);
 /* 0x004c4f70 */ LuaCFunction __cdecl lua_atpanic(struct lua_State *L, LuaCFunction panicf);
 /* 0x004c4fd0 */ int __cdecl lua_gettop(struct lua_State *L);

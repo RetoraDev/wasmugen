@@ -10,6 +10,19 @@
   <canvas id="canvas" width="320" height="240" tabindex="0"></canvas>
   <div id="status">Loading...</div>
   <pre id="trace"></pre>
+  <div id="testMenu" class="ctrl" role="button" aria-label="Test Content menu">Test</div>
+  <div id="testMenuPanel" class="test-menu" style="display: none;">
+    <div id="testContentButton" class="test-menu-item">Test Content</div>
+    <div id="debugKeysRow" class="debug-keys">
+      <button type="button" class="test-menu-item debug-key" data-key="F1">F1</button>
+      <button type="button" class="test-menu-item debug-key" data-key="F2">F2</button>
+      <button type="button" class="test-menu-item debug-key" data-key="F3">F3</button>
+      <button type="button" class="test-menu-item debug-key" data-key="F4">F4</button>
+      <button type="button" class="test-menu-item debug-key" data-key="F5">F5</button>
+      <button type="button" class="test-menu-item debug-key" data-key="F12">F12</button>
+    </div>
+  </div>
+  <input type="file" id="testContentInput" multiple webkitdirectory style="display: none;">
   <div class="controls visible">
     <div id="back" class="ctrl" data-btn="BACK" role="button" aria-label="Back">Back</div>
     <div id="dpad" class="ctrl" aria-label="Directional pad">
@@ -28,10 +41,15 @@
   </div>
   <script src="js/eruda.js"></script>
   <script>eruda.init();</script>
+  <script src="vendor/jszip.min.js"></script>
   <script src="js/fs.js"></script>
   <script src="js/bgm.js"></script>
   <script src="js/boot.js"></script>
   <script src="js/controls.js"></script>
+  <script>
+    window.WASMUGEN_NO_TEST_MENU = false;
+  </script>
+  <script src="js/testmenu.js"></script>
   <script src="mugen.js"></script>
   <script>
     window.JSMugenBoot.start();

@@ -76,6 +76,19 @@ int Keyboard_SetEventHandler(KeyEventFn fn)
     return 1;
 }
 
+void Web_TestKey(int key)
+{
+    g_keyModState = 0;
+    Keyboard_HandleKey(key, 1);
+    if (g_keyEventHandler != NULL) {
+        g_keyEventHandler(0, key, 1);
+    }
+    Keyboard_HandleKey(key, 0);
+    if (g_keyEventHandler != NULL) {
+        g_keyEventHandler(0, key, 0);
+    }
+}
+
 /* 0x0046E3E0: appends a code to g_keyboardQueue, dropping the oldest one when full. */
 void Keyboard_QueueCode(int code)
 {

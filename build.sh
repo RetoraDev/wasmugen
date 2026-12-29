@@ -4,9 +4,11 @@ set -eu
 cd "$(dirname "$0")"
 
 ERUDA=0
+NO_TEST_MENU=0
 for arg in "$@"; do
   case "$arg" in
     --eruda) ERUDA=1 ;;
+    --no-test-menu) NO_TEST_MENU=1 ;;
     *)
       printf 'Unknown option: %s\n' "$arg" >&2
       exit 2
@@ -41,16 +43,15 @@ emcc $SOURCES \
   -I src/c \
   -I src/c/third_party/lua-5.1.4/src \
   -I src/c/third_party/minizip-0.15 \
-  -I src/c/third_party/libpng-1.2.38 \
   -Wno-ignored-attributes \
   -DPTW32_STATIC_LIB \
-  -DPNG_NO_MMX_CODE \
   -Wno-incompatible-function-pointer-types \
   -Wl,--allow-multiple-definition \
   -O0 \
   -sUSE_SDL=2 \
   -sUSE_SDL_MIXER=2 \
   -sUSE_SDL_TTF=2 \
+  -sUSE_LIBPNG \
   -sALLOW_MEMORY_GROWTH=1 \
   -sINITIAL_HEAP=64mb \
   -sFORCE_FILESYSTEM=1 \
@@ -60,7 +61,7 @@ emcc $SOURCES \
   -sMIN_WEBGL_VERSION=2 \
   -sMAX_WEBGL_VERSION=2 \
   -sEXPORTED_RUNTIME_METHODS=FS,ccall,callMain \
-  -sEXPORTED_FUNCTIONS=_main,_shutdown,_Keyboard_HandleKey,_Input_OnPadButton \
+  -sEXPORTED_FUNCTIONS=_main,_shutdown,_Keyboard_HandleKey,_Input_OnPadButton,_Web_TestPlayQuickVs,_Web_TestPlayStoryboard,_Web_TestKey \
   -sINVOKE_RUN=0 \
   -msimd128 \
   -lz \
@@ -72,6 +73,9 @@ rm -rf dist/js
 cp -a src/js dist/js
 rm -rf dist/css
 cp -a src/css dist/css
+rm -rf dist/vendor
+mkdir -p dist/vendor
+cp -a src/vendor/jszip.min.js dist/vendor/jszip.min.js
 rm -rf dist/assets
 cp -a src/assets dist/assets
 cp tools/manifest.sh dist/manifest.sh
@@ -91,6 +95,10 @@ if [ "$ERUDA" -eq 1 ]; then
   }' src/index.html > dist/index.html
 else
   rm -f dist/js/eruda.js
+fi
+
+if [ "$NO_TEST_MENU" -eq 1 ]; then
+  sed -i 's/window.WASMUGEN_NO_TEST_MENU = false;/window.WASMUGEN_NO_TEST_MENU = true;/' dist/index.html
 fi
 
 echo "Built dist/mugen.js + dist/mugen.wasm; copied static files to dist/"

@@ -32,6 +32,16 @@ int Screen_IsActive(void) { return g_screenActive; }
 int Screen_HasModal(void) { return g_modalFrame != NULL; }
 ScreenLoop *Screen_GetActive(void) { return &g_activeScreen; }
 void Screen_SetModalFrame(int (*fn)(void)) { g_modalFrame = fn; }
+void Screen_Abort(void)
+{
+    if (g_screenActive) {
+        g_activeScreen.done = 1;
+        Screen_End(&g_activeScreen);
+    }
+    g_screenActive = 0;
+    g_screenOnFinish = NULL;
+    g_modalFrame = NULL;
+}
 
 int Screen_StartManaged(ScreenLoop *screen, void (*onFinish)(ScreenLoop *))
 {
